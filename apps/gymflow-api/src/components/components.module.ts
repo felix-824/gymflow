@@ -12,6 +12,7 @@ import { ReservationModule } from './reservation/reservation.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { ReviewModule } from './review/review.module';
 import { TrainerApplicationModule } from './trainer-application/trainer-application.module';
+import { GymModule } from './gym/gym.module';
 
 @Module({
 	imports: [
@@ -28,6 +29,7 @@ import { TrainerApplicationModule } from './trainer-application/trainer-applicat
 		AvailabilityModule,
 		ReviewModule,
 		TrainerApplicationModule,
+		GymModule,
 	],
 })
 export class ComponentsModule {}

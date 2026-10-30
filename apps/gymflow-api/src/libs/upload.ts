@@ -23,7 +23,7 @@ import { uploadRoot } from './upload-storage';
 let activeUploads = 0;
 
 export async function uploadDirectory(target: string, root = uploadRoot()): Promise<string> {
-	if (!['member', 'article', 'program'].includes(target)) throw new BadRequestException('Invalid upload target');
+	if (!['member', 'article', 'program', 'gym'].includes(target)) throw new BadRequestException('Invalid upload target');
 	const directory = path.join(root, target);
 	await mkdir(directory, { recursive: true });
 	return directory;
@@ -35,10 +35,11 @@ export async function saveUploadedImages(
 	target: string,
 	memberType: MemberType,
 ): Promise<string[]> {
-	if (!['member', 'article', 'program'].includes(target)) throw new BadRequestException('Invalid upload target');
+	if (!['member', 'article', 'program', 'gym'].includes(target)) throw new BadRequestException('Invalid upload target');
 	if (
 		!Object.values(MemberType).includes(memberType) ||
-		(target === 'program' && ![MemberType.TRAINER, MemberType.ADMIN].includes(memberType))
+		(target === 'program' && ![MemberType.TRAINER, MemberType.ADMIN].includes(memberType)) ||
+		(target === 'gym' && memberType !== MemberType.ADMIN)
 	)
 		throw new ForbiddenException('Role not permitted for upload target');
 	if (!Array.isArray(files) || !files.length || files.length > PROGRAM_MAX_IMAGES)
@@ -119,7 +120,7 @@ export async function saveUploadedImages(
 
 export function uploadedImageHeaders(req: Request, res: Response, next: NextFunction): void {
 	res.setHeader('X-Content-Type-Options', 'nosniff');
-	if (!/^\/(member|article|program)\/[^/\\]+\.(jpe?g|png|webp)$/i.test(req.path)) {
+	if (!/^\/(member|article|program|gym)\/[^/\\]+\.(jpe?g|png|webp)$/i.test(req.path)) {
 		res.sendStatus(404);
 		return;
 	}

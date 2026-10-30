@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-export const uploadTargets = ['member', 'article', 'program'] as const;
+export const uploadTargets = ['member', 'article', 'program', 'gym'] as const;
 export class UploadStorageError extends Error {}
 
 export function uploadRoot(env: NodeJS.ProcessEnv = process.env): string {

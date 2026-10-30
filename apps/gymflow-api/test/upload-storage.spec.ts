@@ -101,7 +101,7 @@ describe('upload filesystem production readiness', () => {
 			return Promise.reject(new Error('private cleanup diagnostics'));
 		});
 		await expect(verifyUploadStorage(root)).rejects.toThrow('Upload storage readiness failed');
-		expect(cleanup).toHaveBeenCalledTimes(4);
+		expect(cleanup).toHaveBeenCalledTimes(uploadTargets.length + 1);
 		// Simulated cleanup failure: remove only the exact owned probe using the real operation.
 		await realUnlink(retained);
 		await clean();

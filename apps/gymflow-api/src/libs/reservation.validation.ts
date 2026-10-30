@@ -1,11 +1,39 @@
 import { BadRequestException } from '@nestjs/common';
 import { RESERVATION_DATE_PATTERN, RESERVATION_TIME_PATTERN } from './enums/reservation.enum';
+import { ProgramLocation } from './enums/program.enum';
+import { Types } from 'mongoose';
+import type { ReservationVenueSnapshot } from './dto/reservation/reservation';
 
 interface ReservationValues {
 	reservationDate?: unknown;
 	startTime?: unknown;
 	endTime?: unknown;
 	specialRequest?: unknown;
+	venueSnapshot?: unknown;
+}
+
+export function assertReservationVenueSnapshot(input: unknown): void {
+	// Legacy documents intentionally remain valid without a provable historical venue.
+	if (input == null) return;
+	if (typeof input !== 'object' || Array.isArray(input))
+		throw new BadRequestException('Invalid Reservation venue snapshot');
+	const value = input as Partial<ReservationVenueSnapshot>;
+	if (
+		!Object.values(ProgramLocation).includes(value.programLocation as ProgramLocation) ||
+		value.programLocation === ProgramLocation.ONLINE ||
+		typeof value.programAddress !== 'string' ||
+		value.programAddress.trim().length < 3 ||
+		value.programAddress.length > 100
+	)
+		throw new BadRequestException('Reservation venue requires a physical Program location and address');
+	if (!(
+		(value.gymId === null && value.gymName === null) ||
+		(value.gymId instanceof Types.ObjectId &&
+			typeof value.gymName === 'string' &&
+			value.gymName.trim().length >= 3 &&
+			value.gymName.length <= 100)
+	))
+		throw new BadRequestException('Reservation Gym venue requires both a Gym ID and name, or neither');
 }
 
 export function isReservationDate(value: unknown): boolean {
@@ -32,4 +60,5 @@ export function assertReservation(input: ReservationValues): void {
 	if (input.startTime >= input.endTime) throw new BadRequestException('Reservation startTime must be before endTime');
 	if (input.specialRequest != null && typeof input.specialRequest !== 'string')
 		throw new BadRequestException('Reservation specialRequest must be a string');
+	assertReservationVenueSnapshot(input.venueSnapshot);
 }

@@ -142,12 +142,14 @@ describe('Reservation Phase 1 foundation without a database', () => {
 				'memberId',
 				'trainerId',
 				'programId',
+				'venueSnapshot',
 				'createdAt',
 				'updatedAt',
 			]);
 			for (const field of ['_id', 'reservationDate', 'startTime', 'endTime', 'memberId', 'trainerId', 'programId'])
 				expect(String(fields[field].type)).toBe('String!');
 			expect(String(fields.specialRequest.type)).toBe('String');
+			expect(String(fields.venueSnapshot.type)).toBe('ReservationVenueSnapshot');
 			expect(String(fields.reservationStatus.type)).toBe('ReservationStatus!');
 			expect(String(fields.createdAt.type)).toBe('DateTime!');
 			expect(String(fields.updatedAt.type)).toBe('DateTime!');

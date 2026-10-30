@@ -20,6 +20,7 @@ import {
 	assertReservationInput,
 	assertFutureReservationStart,
 	deriveReservationInterval,
+	deriveReservationVenueSnapshot,
 	normalizeSpecialRequest,
 } from '../../libs/reservation.create.validation';
 
@@ -150,6 +151,8 @@ export class ReservationService {
 								reservationDate: input.reservationDate,
 								...interval,
 								reservationStatus: ReservationStatus.PENDING,
+								// This Program was re-read and fenced inside this booking transaction.
+								venueSnapshot: deriveReservationVenueSnapshot(program),
 								...(specialRequest !== undefined ? { specialRequest } : {}),
 							},
 						],

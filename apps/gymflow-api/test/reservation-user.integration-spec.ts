@@ -231,7 +231,7 @@ describe('USER reservation read/cancel against real disposable GraphQL and Mongo
 		jest.restoreAllMocks();
 	});
 
-	it('adds only the approved USER API and keeps frozen Reservation/create fields unchanged', () => {
+	it('preserves USER/create contracts with the additive venue snapshot output', () => {
 		const schema = app!.get(GraphQLSchemaHost).schema;
 		expect(String(schema.getQueryType()!.getFields().getMyReservations.type)).toBe('MyReservations!');
 		expect(schema.getQueryType()!.getFields().getMyReservation).toBeUndefined();
@@ -250,7 +250,7 @@ describe('USER reservation read/cancel against real disposable GraphQL and Mongo
 			'period',
 		]);
 		expect(Object.keys((schema.getType('Reservation') as GraphQLObjectType).getFields()).sort()).toEqual(
-			reservationFields.split(' ').sort(),
+			[...reservationFields.split(' '), 'venueSnapshot'].sort(),
 		);
 		expect(Object.keys((schema.getType('ReservationInput') as GraphQLInputObjectType).getFields())).toEqual([
 			'programId',

@@ -297,9 +297,11 @@ describe('TRAINER reservation lifecycle against real GraphQL and disposable repl
 		]);
 		expect(Object.keys(inputs('ReservationSearch'))).toEqual(['reservationStatus', 'period']);
 		const outputs = (name: string) => (schema.getType(name) as GraphQLObjectType).getFields();
-		expect(Object.keys(outputs('Reservation')).sort()).toEqual(reservationFields.split(' ').sort());
+		expect(Object.keys(outputs('Reservation')).sort()).toEqual(
+			[...reservationFields.split(' '), 'venueSnapshot'].sort(),
+		);
 		expect(Object.keys(outputs('TrainerReservation')).sort()).toEqual(
-			[...reservationFields.split(' '), 'programData', 'memberData'].sort(),
+			[...reservationFields.split(' '), 'venueSnapshot', 'programData', 'memberData'].sort(),
 		);
 		expect(String(outputs('TrainerReservation').programData.type)).toBe('ReservationProgramSummary');
 		expect(String(outputs('TrainerReservation').memberData.type)).toBe('ReservationMemberSummary');

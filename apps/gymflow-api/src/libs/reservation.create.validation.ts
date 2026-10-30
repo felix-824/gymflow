@@ -5,8 +5,23 @@ import type { AvailabilityProgram, AvailabilitySchedule, SeoulDateTime } from '.
 import { assertAvailabilityDate } from './availability';
 import { ProgramType } from './enums/program.enum';
 import { RESERVATION_TIME_PATTERN } from './enums/reservation.enum';
-import { isReservationDate, assertReservation } from './reservation.validation';
+import { isReservationDate, assertReservation, assertReservationVenueSnapshot } from './reservation.validation';
 import { assertTrainerScheduleDay } from './trainer-schedule.validation';
+import type { Program } from './dto/program/program';
+import type { ReservationVenueSnapshot } from './dto/reservation/reservation';
+
+export function deriveReservationVenueSnapshot(
+	program: Pick<Program, 'programLocation' | 'programAddress'>,
+): ReservationVenueSnapshot {
+	const snapshot = {
+		gymId: null,
+		gymName: null,
+		programLocation: program.programLocation,
+		programAddress: program.programAddress!,
+	};
+	assertReservationVenueSnapshot(snapshot);
+	return snapshot;
+}
 
 export function normalizeSpecialRequest(value: unknown): string | undefined {
 	if (value == null) return undefined;

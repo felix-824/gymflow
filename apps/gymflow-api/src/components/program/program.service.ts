@@ -30,6 +30,7 @@ import { availableProgramSorts, escapeRegex, lookupAuthMemberLiked, shapeIntoMon
 import { assertProgram } from '../../libs/program.validation';
 import { programOwnerStages } from '../../libs/program.aggregation';
 import { T } from '../../libs/types/common';
+import { GymService } from '../gym/gym.service';
 
 const editable = [
 	'programType',
@@ -42,6 +43,7 @@ const editable = [
 	'programCapacity',
 	'programImages',
 	'programDesc',
+	'gymId',
 ] as const;
 
 @Injectable()
@@ -57,6 +59,7 @@ export class ProgramService implements OnModuleInit {
 		@InjectModel('Review') private readonly reviewModel: Model<Review>,
 		@InjectModel('ProgramCreateRequest') private readonly createRequestModel: Model<ProgramCreateRequest>,
 		@InjectModel('Member') private readonly memberModel: Model<Member>,
+		private readonly gymService: GymService,
 	) {}
 
 	async onModuleInit(): Promise<void> {
@@ -83,9 +86,9 @@ export class ProgramService implements OnModuleInit {
 		const createRequestId = input.createRequestId.toLowerCase();
 		// Fixed business-field ordering; absent/undefined/null optionals share a missing value.
 		// Stored strings and ordered image paths are otherwise exact, matching existing semantics.
-		const payloadHash = createHash('sha256')
-			.update(JSON.stringify(editable.map((key) => [key, fields[key] ?? null])))
-			.digest('hex');
+		const canonical = editable.filter((key) => key !== 'gymId').map((key) => [key, fields[key] ?? null]);
+		if (fields.gymId != null) canonical.push(['gymId', fields.gymId]);
+		const payloadHash = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 		const selector = { memberId, createRequestId };
 		const existing = await this.createRequestModel.findOne(selector).read('primary').lean().exec();
 		if (existing) return this.recoverCreatedProgram(existing, payloadHash);
@@ -106,6 +109,7 @@ export class ProgramService implements OnModuleInit {
 						)
 						.exec();
 					if (!trainer) throw new BadRequestException('An active trainer must own the program');
+					if (program.gymId != null) await this.gymService.fenceProgramVenue(program, session);
 					return program;
 				},
 				{ readPreference: 'primary', readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
@@ -148,7 +152,11 @@ export class ProgramService implements OnModuleInit {
 	}
 
 	private pickFields(input: Partial<ProgramInput>): Partial<ProgramInput> {
-		return Object.fromEntries(editable.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
+		const fields = Object.fromEntries(
+			editable.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]),
+		);
+		if (fields.gymId != null) fields.gymId = shapeIntoMongoObjectId(fields.gymId).toHexString();
+		return fields;
 	}
 
 	private async visibleProgram(programId: ObjectId, session?: ClientSession): Promise<Program> {
@@ -212,14 +220,53 @@ export class ProgramService implements OnModuleInit {
 		return this.update(input);
 	}
 
-	private async update(input: ProgramUpdate, memberId?: ObjectId): Promise<Program> {
+	private async update(input: ProgramUpdate, memberId?: ObjectId, session?: ClientSession): Promise<Program> {
 		if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0 || input.expectedRevision >= 2147483647)
 			throw new BadRequestException('A valid expected Program revision is required');
 		const selector = { _id: input._id, ...(memberId ? { memberId } : {}) };
-		const current = await this.programModel.findOne(selector).read('primary').lean().exec();
+		const currentQuery = this.programModel.findOne(selector).read('primary').lean();
+		if (session) currentQuery.session(session);
+		let current = await currentQuery.exec();
 		if (!current || current.programStatus === ProgramStatus.DELETE)
 			throw new NotFoundException('Editable program not found');
 		if (current.programRevision !== input.expectedRevision) this.staleProgramEdit();
+		if (!session && (current.gymId != null || input.gymId != null)) {
+			try {
+				const result = await this.programModel.db.transaction((tx) => this.update(input, memberId, tx), {
+					readPreference: 'primary',
+					readConcern: { level: 'snapshot' },
+					writeConcern: { w: 'majority' },
+				});
+				const modifier =
+					Number(result.programStatus === ProgramStatus.ACTIVE) -
+					Number(current.programStatus === ProgramStatus.ACTIVE);
+				if (modifier)
+					await this.memberService.memberStatsEditor({ _id: current.memberId, targetKey: 'memberPrograms', modifier });
+				return result;
+			} catch (error: unknown) {
+				if (error instanceof mongo.MongoServerError && error.hasErrorLabel('TransientTransactionError'))
+					throw new ConflictException('Program changed; reload before retrying');
+				throw error;
+			}
+		}
+		if (session) {
+			// Program first, then Gym: the same order as booking. The fixed expectedRevision
+			// is checked on every transaction attempt; a newer business edit is never replayed over.
+			current = await this.programModel
+				.findOneAndUpdate(
+					{
+						...selector,
+						programStatus: current.programStatus,
+						__v: current.__v,
+						programRevision: input.expectedRevision,
+					},
+					{ $inc: { __v: 1 } },
+					{ session, new: true, timestamps: false },
+				)
+				.lean()
+				.exec();
+			if (!current) throw new ConflictException('Program changed; reload before retrying');
+		}
 		const status = input.programStatus === undefined ? current.programStatus : input.programStatus;
 		if (!Object.values(ProgramStatus).includes(status)) throw new BadRequestException('Invalid program status');
 		const fields = this.pickFields(input);
@@ -232,13 +279,15 @@ export class ProgramService implements OnModuleInit {
 		] as const;
 		const changed: string[] = changes.filter(([field]) => current[field] !== next[field]).map(([, label]) => label);
 		if ((current.programAddress?.trim() ?? '') !== (next.programAddress?.trim() ?? '')) changed.push('Program address');
+		const gymChanged = (current.gymId?.toString() ?? null) !== (next.gymId?.toString() ?? null);
+		if (gymChanged) changed.push('Program Gym');
 		const capacityDecrease =
 			current.programType === ProgramType.GROUP_CLASS &&
 			next.programType === ProgramType.GROUP_CLASS &&
 			next.programCapacity < current.programCapacity;
 		if (changed.length || capacityDecrease) {
 			const now = getSeoulDateTime(new Date());
-			const [constraints] = await this.reservationModel
+			const constraintsQuery = this.reservationModel
 				.aggregate<{ protectedCount: number; maxOccupied: number }>([
 					{
 						$match: {
@@ -272,13 +321,22 @@ export class ProgramService implements OnModuleInit {
 						},
 					},
 				])
-				.read('primary')
-				.exec();
+				.read('primary');
+			if (session) constraintsQuery.session(session);
+			const [constraints] = await constraintsQuery.exec();
 			if (constraints?.protectedCount && changed.length)
 				throw new BadRequestException(changed[0] + ' cannot be changed while upcoming reservations exist.');
 			if (capacityDecrease && next.programCapacity < (constraints?.maxOccupied ?? 0))
 				throw new BadRequestException('Program capacity cannot be reduced below occupied session seats.');
 		}
+		if (
+			session &&
+			(gymChanged ||
+				changed.includes('Program location') ||
+				changed.includes('Program address') ||
+				(current.programStatus !== ProgramStatus.ACTIVE && status === ProgramStatus.ACTIVE))
+		)
+			await this.gymService.fenceProgramVenue(next, session, current.gymId);
 		const result = await this.programModel
 			.findOneAndUpdate(
 				{
@@ -294,9 +352,9 @@ export class ProgramService implements OnModuleInit {
 						...(status === ProgramStatus.DELETE ? { deletedAt: new Date() } : {}),
 						...(status !== ProgramStatus.ACTIVE ? { programRank: 0 } : {}),
 					},
-					$inc: { __v: 1, programRevision: 1 },
+					$inc: { ...(session ? {} : { __v: 1 }), programRevision: 1 },
 				},
-				{ new: true, runValidators: true },
+				{ new: true, runValidators: true, ...(session ? { session } : {}) },
 			)
 			.exec();
 		if (!result) {
@@ -310,7 +368,7 @@ export class ProgramService implements OnModuleInit {
 			});
 		}
 		const modifier = Number(status === ProgramStatus.ACTIVE) - Number(current.programStatus === ProgramStatus.ACTIVE);
-		if (modifier)
+		if (modifier && !session)
 			await this.memberService.memberStatsEditor({ _id: current.memberId, targetKey: 'memberPrograms', modifier });
 		return result;
 	}
@@ -325,6 +383,7 @@ export class ProgramService implements OnModuleInit {
 	private match(search: ProgramSearch): T {
 		const match: T = {};
 		if (search.memberId) match.memberId = shapeIntoMongoObjectId(search.memberId);
+		if (search.gymId != null) match.gymId = shapeIntoMongoObjectId(search.gymId);
 		for (const [key, field] of [
 			['locationList', 'programLocation'],
 			['typeList', 'programType'],
@@ -452,6 +511,8 @@ export class ProgramService implements OnModuleInit {
 						)
 						.exec();
 					if (!program) throw new NotFoundException('Soft-deleted program not found');
+					if (program.gymId != null)
+						await this.gymService.fenceProgramVenue({ ...program.toObject(), gymId: null }, session, program.gymId);
 					const reservation = await this.reservationModel.exists({ programId }).session(session).exec();
 					const review = await this.reviewModel.exists({ programId }).session(session).exec();
 					if (reservation || review)

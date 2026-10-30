@@ -12,6 +12,7 @@ const integer = (min: number) => ({
 });
 const ProgramSchema = new Schema(
 	{
+		gymId: { type: Schema.Types.ObjectId, ref: 'Gym', default: null },
 		programType: { type: String, enum: ProgramType, required: true },
 		programStatus: { type: String, enum: ProgramStatus, default: ProgramStatus.ACTIVE, required: true },
 		programCategory: { type: String, enum: ProgramCategory, required: true },
@@ -41,4 +42,5 @@ ProgramSchema.pre('validate', function () {
 });
 ProgramSchema.index({ programStatus: 1, programLocation: 1, programType: 1, programCategory: 1 });
 ProgramSchema.index({ memberId: 1, programStatus: 1, createdAt: -1 });
+ProgramSchema.index({ gymId: 1, programStatus: 1, memberId: 1 });
 export default ProgramSchema;

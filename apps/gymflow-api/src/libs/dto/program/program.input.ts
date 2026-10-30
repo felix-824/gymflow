@@ -23,6 +23,11 @@ import { OrdinaryInquiry } from '../common/inquiry';
 
 @InputType()
 export class ProgramInput {
+	@IsOptional()
+	@IsMongoId()
+	@Field(() => String, { nullable: true })
+	gymId?: string | null;
+
 	@IsUUID('4')
 	@Field(() => String)
 	createRequestId: string;
@@ -101,6 +106,11 @@ export class PeriodsRange {
 
 @InputType()
 export class ProgramSearch {
+	@IsOptional()
+	@IsMongoId()
+	@Field(() => String, { nullable: true })
+	gymId?: string;
+
 	@IsOptional()
 	@IsMongoId()
 	@Field(() => String, { nullable: true })

@@ -14,6 +14,8 @@ import { ViewGroup } from '../../libs/enums/view.enum';
 import { LikeInput } from '../../libs/dto/like/like.input';
 import { LikeGroup } from '../../libs/enums/like.enum';
 import { LikeService } from '../like/like.service';
+import { trainerGymStages } from '../../libs/gym.aggregation';
+import { shapeIntoMongoObjectId } from '../../libs/config';
 import { Follower, Following, MeFollowed } from '../../libs/dto/follow/follow';
 import {
 	adminMemberProjection,
@@ -155,9 +157,11 @@ export class MemberService {
 	}
 
 	public async getTrainers(memberId: ObjectId, input: TrainersInquiry): Promise<PublicMembers> {
+		const gymId = input.search.gymId == null ? null : shapeIntoMongoObjectId(input.search.gymId);
 		const text = input.search.text?.trim();
 		const match: T = { memberType: MemberType.TRAINER, memberStatus: MemberStatus.ACTIVE };
 		const sort: T = { [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC };
+		if (gymId) sort._id = input.direction ?? Direction.DESC;
 
 		if (text) match.memberNick = { $regex: escapeRegex(text), $options: 'i' };
 		console.log('match:', match);
@@ -165,6 +169,7 @@ export class MemberService {
 		const result = await this.memberModel
 			.aggregate<PublicMembers>([
 				{ $match: match },
+				...(gymId ? trainerGymStages(gymId) : []),
 				{ $sort: sort },
 				{
 					$facet: {

@@ -1,10 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
-import { PROGRAM_MAX_IMAGES } from './config';
+import { PROGRAM_MAX_IMAGES, shapeIntoMongoObjectId } from './config';
+import { Types } from 'mongoose';
 import { ProgramInput } from './dto/program/program.input';
 import { ProgramCategory, ProgramLocation, ProgramType } from './enums/program.enum';
 
 // Validate the merged document, including when only one related field changes.
-export function assertProgram(input: Omit<ProgramInput, 'createRequestId'>): void {
+export function assertProgram(
+	input: Omit<ProgramInput, 'createRequestId' | 'gymId'> & { gymId?: string | Types.ObjectId | null },
+): void {
 	const fail = (message: string): never => {
 		throw new BadRequestException(message);
 	};
@@ -37,10 +40,12 @@ export function assertProgram(input: Omit<ProgramInput, 'createRequestId'>): voi
 	)
 		fail('Invalid program address');
 	if (input.programType === ProgramType.ONLINE) {
+		if (input.gymId != null) fail('Online programs cannot have a Gym');
 		if (input.programLocation !== ProgramLocation.ONLINE) fail('Online programs require ONLINE location');
 	} else {
 		if (input.programLocation === ProgramLocation.ONLINE || !input.programAddress?.trim())
 			fail('In-person programs require a physical location and address');
 	}
 	if (input.programType === ProgramType.PT_1ON1 && input.programCapacity !== 1) fail('PT_1ON1 capacity must be 1');
+	if (input.gymId != null) shapeIntoMongoObjectId(input.gymId);
 }

@@ -9,13 +9,15 @@ import { isReservationDate, assertReservation, assertReservationVenueSnapshot } 
 import { assertTrainerScheduleDay } from './trainer-schedule.validation';
 import type { Program } from './dto/program/program';
 import type { ReservationVenueSnapshot } from './dto/reservation/reservation';
+import type { Gym } from './dto/gym/gym';
 
 export function deriveReservationVenueSnapshot(
 	program: Pick<Program, 'programLocation' | 'programAddress'>,
+	gym?: Pick<Gym, '_id' | 'gymName'> | null,
 ): ReservationVenueSnapshot {
 	const snapshot = {
-		gymId: null,
-		gymName: null,
+		gymId: gym?._id ?? null,
+		gymName: gym?.gymName ?? null,
 		programLocation: program.programLocation,
 		programAddress: program.programAddress!,
 	};

@@ -180,6 +180,7 @@ describe('Program lifecycle and discovery', () => {
 			dependency(reviewModel),
 			dependency({ findOne: () => primaryQuery(null), create: jest.fn(async () => []) }),
 			dependency({ findOneAndUpdate: () => primaryQuery({ _id: owner, memberPrograms: 1 }) }),
+			dependency({}),
 		);
 	});
 	it.each([

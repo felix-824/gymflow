@@ -338,7 +338,7 @@ describe('Reservation booking-time venue snapshots through GraphQL and MongoDB',
 		expect(String(fields.programLocation.type)).toBe('ProgramLocation!');
 		for (const name of ['ReservationInput', 'TrainerReservationUpdate'])
 			expect((schema.getType(name) as GraphQLInputObjectType).getFields().venueSnapshot).toBeUndefined();
-		expect((schema.getType('ProgramInput') as GraphQLInputObjectType).getFields().gymId).toBeUndefined();
+		expect(String((schema.getType('ProgramInput') as GraphQLInputObjectType).getFields().gymId.type)).toBe('String');
 	});
 	it.each(['booking-first', 'edit-first'])(
 		'keeps snapshot coherent when venue edit races booking: %s',

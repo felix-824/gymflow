@@ -4,9 +4,12 @@ type ObjectId = Types.ObjectId;
 import { ProgramCategory, ProgramLocation, ProgramStatus, ProgramType } from '../../enums/program.enum';
 import { PublicMember, TotalCounter } from '../member/member';
 import { MeLiked } from '../like/like';
+import { Gym } from '../gym/gym';
 
 @ObjectType()
 export class Program {
+	@Field(() => String, { nullable: true }) gymId?: ObjectId | null;
+	@Field(() => Gym, { nullable: true }) gymData?: Gym | null;
 	@Field(() => String) _id: ObjectId;
 	@Field(() => ProgramType) programType: ProgramType;
 	@Field(() => ProgramStatus) programStatus: ProgramStatus;

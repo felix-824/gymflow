@@ -15,6 +15,7 @@ import { TrainerSchedule } from '../../libs/dto/trainer-schedule/trainer-schedul
 import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { ProgramStatus, ProgramType } from '../../libs/enums/program.enum';
 import { ReservationStatus } from '../../libs/enums/reservation.enum';
+import { GymService } from '../gym/gym.service';
 import { capacityOccupyingStatuses, getAvailabilityWeekday, getSeoulDateTime } from '../../libs/availability';
 import {
 	assertReservationInput,
@@ -31,6 +32,7 @@ export class ReservationService {
 		@InjectModel('Member') private readonly memberModel: Model<Member>,
 		@InjectModel('Program') private readonly programModel: Model<Program>,
 		@InjectModel('TrainerSchedule') private readonly trainerScheduleModel: Model<TrainerSchedule>,
+		private readonly gymService: GymService,
 	) {}
 
 	public async createReservation(memberId: Types.ObjectId, input: ReservationInput): Promise<Reservation> {
@@ -75,6 +77,9 @@ export class ReservationService {
 						.lean()
 						.exec();
 					if (!program) throw new NotFoundException('Program not found');
+					if (program.gymId != null && !(program.gymId instanceof Types.ObjectId))
+						throw new BadRequestException('Invalid Program Gym reference');
+					const gym = await this.gymService.fenceProgramVenue(program, session);
 					if (program.programType !== ProgramType.PT_1ON1 && program.programType !== ProgramType.GROUP_CLASS)
 						throw new BadRequestException('Only PT_1ON1 and GROUP_CLASS programs can be reserved');
 					const schedule = await this.trainerScheduleModel
@@ -152,7 +157,7 @@ export class ReservationService {
 								...interval,
 								reservationStatus: ReservationStatus.PENDING,
 								// This Program was re-read and fenced inside this booking transaction.
-								venueSnapshot: deriveReservationVenueSnapshot(program),
+								venueSnapshot: deriveReservationVenueSnapshot(program, gym),
 								...(specialRequest !== undefined ? { specialRequest } : {}),
 							},
 						],

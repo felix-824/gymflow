@@ -1,6 +1,17 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
 import { Type } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsOptional, IsString, Length, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+	IsIn,
+	IsMongoId,
+	IsNotEmpty,
+	IsOptional,
+	IsString,
+	Length,
+	Max,
+	MaxLength,
+	Min,
+	ValidateNested,
+} from 'class-validator';
 import { MemberAuthType, MemberStatus, MemberType } from '../../enums/member.enum';
 import { availableTrainerSorts, availableMemberSorts } from '../../config';
 import { Direction } from '../../enums/common.enum';
@@ -46,6 +57,11 @@ export class LoginInput {
 
 @InputType()
 class TrainerSearch {
+	@IsOptional()
+	@IsMongoId()
+	@Field(() => String, { nullable: true })
+	gymId?: string;
+
 	@IsOptional()
 	@IsString()
 	@MaxLength(100)

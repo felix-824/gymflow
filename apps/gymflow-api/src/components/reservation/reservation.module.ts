@@ -5,6 +5,7 @@ import MemberSchema from '../../schemas/Member.model';
 import ProgramSchema from '../../schemas/Program.model';
 import TrainerScheduleSchema from '../../schemas/TrainerSchedule.model';
 import { AuthModule } from '../auth/auth.module';
+import { GymModule } from '../gym/gym.module';
 import { ReservationResolver } from './reservation.resolver';
 import { ReservationService } from './reservation.service';
 import { ReservationUserResolver } from './reservation-user.resolver';
@@ -15,6 +16,7 @@ import { ReservationTrainerService } from './reservation-trainer.service';
 @Module({
 	imports: [
 		AuthModule,
+		GymModule,
 		MongooseModule.forFeature([
 			{ name: 'Reservation', schema: ReservationSchema },
 			{ name: 'Member', schema: MemberSchema },

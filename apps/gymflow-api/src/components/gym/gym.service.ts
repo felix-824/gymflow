@@ -19,21 +19,10 @@ import { Direction } from '../../libs/enums/common.enum';
 import { escapeRegex, shapeIntoMongoObjectId } from '../../libs/config';
 import { assertGymKeys, assertGymsInquiry, gymEditableFields, normalizeGym } from '../../libs/gym.validation';
 import { uploadRoot } from '../../libs/upload-storage';
+import { publicGymProjection as publicProjection } from '../../libs/gym.aggregation';
+import { Program } from '../../libs/dto/program/program';
 
 type GymRecord = AdminGym & { __v: number };
-const publicProjection = {
-	_id: 1,
-	gymName: 1,
-	gymLocation: 1,
-	gymAddress: 1,
-	gymDesc: 1,
-	gymImages: 1,
-	gymPhone: 1,
-	openingHours: 1,
-	amenities: 1,
-	createdAt: 1,
-	updatedAt: 1,
-};
 const adminProjection = { ...publicProjection, gymStatus: 1, gymRevision: 1, deletedAt: 1 };
 
 @Injectable()
@@ -41,7 +30,40 @@ export class GymService {
 	constructor(
 		@InjectModel('Gym') private readonly gymModel: Model<GymRecord>,
 		@InjectModel('Member') private readonly memberModel: Model<Member>,
+		@InjectModel('Program') private readonly programModel: Model<Program>,
 	) {}
+
+	// Call only inside the parent mutation transaction. Real writes serialize relation changes,
+	// bookings and Gym edits. Lock both old/new venues in stable order when moving a Program.
+	async fenceProgramVenue(
+		program: Pick<Program, 'programLocation' | 'programAddress'> & { gymId?: string | Types.ObjectId | null },
+		session: ClientSession,
+		previousGymId?: Types.ObjectId | null,
+	): Promise<AdminGym | null> {
+		const nextId = program.gymId == null ? null : shapeIntoMongoObjectId(program.gymId);
+		const ids = [...new Set([previousGymId?.toString(), nextId?.toString()].filter((id): id is string => !!id))].sort();
+		let venue: AdminGym | null = null;
+		for (const id of ids) {
+			const gym = await this.gymModel
+				.findOneAndUpdate(
+					{ _id: new Types.ObjectId(id) },
+					{ $inc: { __v: 1 } },
+					{ session, new: true, timestamps: false },
+				)
+				.lean()
+				.exec();
+			if (id === nextId?.toString()) {
+				if (!gym || gym.gymStatus !== GymStatus.ACTIVE) throw new BadRequestException('An ACTIVE Gym is required');
+				if (
+					String(program.programLocation) !== String(gym.gymLocation) ||
+					program.programAddress?.trim() !== gym.gymAddress.trim()
+				)
+					throw new BadRequestException('Program location and address must match the Gym');
+				venue = gym;
+			}
+		}
+		return venue;
+	}
 
 	private async requireAdmin(memberId: Types.ObjectId, session?: ClientSession): Promise<void> {
 		const match = { _id: memberId, memberType: MemberType.ADMIN, memberStatus: MemberStatus.ACTIVE };
@@ -145,7 +167,10 @@ export class GymService {
 		try {
 			return await this.gymModel.db.transaction(async (session) => {
 				await this.requireAdmin(memberId, session);
-				const current = await this.gymModel.findById(gymId).session(session).lean().exec();
+				const current = await this.gymModel
+					.findOneAndUpdate({ _id: gymId }, { $inc: { __v: 1 } }, { session, new: true, timestamps: false })
+					.lean()
+					.exec();
 				if (!current || current.gymStatus === GymStatus.DELETE) throw new NotFoundException('Editable Gym not found');
 				if (current.gymRevision !== input.expectedRevision)
 					throw new ConflictException({
@@ -158,6 +183,11 @@ export class GymService {
 					gymEditableFields.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]),
 				);
 				const fields = normalizeGym({ ...current, ...changes });
+				if (fields.gymLocation !== current.gymLocation || fields.gymAddress !== current.gymAddress) {
+					const referenced = await this.programModel.exists({ gymId }).session(session).exec();
+					if (referenced)
+						throw new BadRequestException('Gym location and address cannot change while any Program references it');
+				}
 				if (input.gymImages !== undefined) await this.checkImages(fields.gymImages);
 				// Accepted no-op saves also advance the business revision, matching Program updates.
 				const updated = await this.gymModel
@@ -165,7 +195,7 @@ export class GymService {
 						{ _id: gymId, gymStatus: current.gymStatus, gymRevision: input.expectedRevision, __v: current.__v },
 						{
 							$set: { ...fields, gymStatus: status, ...(status === GymStatus.DELETE ? { deletedAt: new Date() } : {}) },
-							$inc: { gymRevision: 1, __v: 1 },
+							$inc: { gymRevision: 1 },
 						},
 						{ session, new: true, runValidators: true },
 					)

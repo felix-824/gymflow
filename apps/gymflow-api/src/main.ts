@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
+import { ShutdownSignal, ValidationPipe } from '@nestjs/common';
 import { LoggingInterceptor } from './libs/interceptor/Logging.interceptor';
 import { graphqlUploadExpress } from 'graphql-upload';
 import * as express from 'express';
@@ -15,6 +15,7 @@ import type { Server } from 'node:http';
 async function bootstrap() {
 	const storageRoot = uploadRoot();
 	const app = await NestFactory.create(AppModule);
+	app.enableShutdownHooks([ShutdownSignal.SIGTERM, ShutdownSignal.SIGINT]);
 	try {
 		// Mongo connection/readiness providers have resolved; storage must pass before startup hooks/backfill.
 		await app.get(OperationsService).prepareStorage(storageRoot);

@@ -1,7 +1,8 @@
 # GymFlow release and production readiness
 
 Canonical operator contract for the sibling gymflow-next frontend and gymflow backend.
-17I-D prepares release QA; it does not authorize deployment. Domains and volume
+17I-D prepares release QA; G7B-A reconciles the post-Gym shutdown/operator contract.
+Neither authorizes deployment. Domains and volume
 paths below are examples. No production resources have been provisioned or verified.
 
 ## Existing 17I-C API gates
@@ -10,11 +11,11 @@ Phase 17I-C keeps one API instance with filesystem-backed uploads. Set productio
 `UPLOAD_ROOT` to an absolute application directory on a persistent mounted volume,
 not a filesystem root. Development defaults to the resolved CWD `uploads` directory;
 an absolute override is supported there too. Image URLs and stored paths remain
-`uploads/member|article|program/<image>`, served under `/uploads`.
+`uploads/member|article|program|gym/<image>`, served under `/uploads`.
 
 Startup validates configuration, awaits 17I-B Mongo connection/topology/index/transaction
 readiness, then creates/checks the upload root, `.tmp`, `member`, `article`, and
-`program` directories. A unique owned temporary file is hard-linked into each final
+`program` and `gym` directories. A unique owned temporary file is hard-linked into each final
 directory and the root, read back, and removed. This tests actual write/read/unlink
 and same-filesystem publication capability without inspecting user uploads.
 Cleanup failures reject startup. No index repair, user-upload deletion, or business
@@ -26,7 +27,8 @@ runs during Nest initialization after storage passes; traffic starts after all h
 upload startup verification, with a currently connected Mongo connection and successful
 read-only ping (2-second driver timeout). Otherwise it is HTTP 503
 `{"status":"not_ready"}`. It reports no configuration, paths, or failure diagnostics.
-Readiness is cleared during application shutdown. Polls do not rebuild indexes or
+Readiness is cleared during application shutdown; Apollo can close the listener first
+(see Signal-driven shutdown). Polls do not rebuild indexes or
 repeat filesystem write probes; upload capability is stored startup state.
 
 Production disables GraphQL Playground and schema introspection; ordinary Apollo
@@ -100,6 +102,8 @@ API and batch share Mongo configuration; batch does not consume auth/upload sett
 | NODE_ENV | Both | production enables Mongo gates; API also applies production GraphQL/cookie/storage policy. |
 | PORT_API | API | Set explicitly, e.g. 3007. Code fallback is 3000. Restrict to internal routing/firewall. |
 | PORT_BATCH | Batch | Set explicitly, e.g. 3008. Code fallback is 3000. Keep internal; no public routing. |
+| BATCH_DRAIN_TIMEOUT_MS | Batch, optional | In-flight job drain budget; default 30000 ms. Integer 1..300000. |
+| BATCH_SHUTDOWN_TIMEOUT_MS | Batch, optional | Total shutdown deadline; default 60000 ms. Integer 1..300000, strictly greater than the drain budget to leave time for resource cleanup. |
 | MONGO_PROD | Both, required | Valid mongodb:// or mongodb+srv:// URI selecting an intentional usable application DB on a writable transaction-capable topology. |
 | SECRET_TOKEN | API, required | Independent random secret of at least 32 UTF-8 bytes; not literal undefined. |
 | SECRET_REFRESH_TOKEN | API, required | Same minimum; must differ from SECRET_TOKEN. |
@@ -107,7 +111,8 @@ API and batch share Mongo configuration; batch does not consume auth/upload sett
 | UPLOAD_ROOT | API, required | Absolute application directory, not filesystem root; persistent storage writable by the API identity. |
 | MONGO_DEV | Development only | Neither production start command selects it. |
 
-.env.example is a secret-free template. Replace examples in deployment configuration,
+.env.example is a secret-free template; the optional batch shutdown overrides above
+are supplied through deployment configuration. Replace examples in deployment configuration,
 not by committing credentials. No other application production variables are required
 by current source. Backend ConfigModule does not automatically select .env.production.
 
@@ -152,8 +157,14 @@ require primary reads, acknowledged writes and transaction-compatible read conce
 Validate target network access and permissions. SRV parsing and simulated mongos
 metadata are not evidence of a tested production Atlas deployment.
 
+Development selects MONGO_DEV / **GymFlow_dev**; production selects MONGO_PROD /
+**GymFlow**. Verify the intended database identity and least-privilege grants before
+first start. The selector does not enforce those literal names or compare the two
+URIs; different database names do not prove different physical clusters. Never copy
+GymFlow_dev into GymFlow or run development/demo/QA seed tools against production.
+
 17I-B disables automatic production index/collection creation and explicitly verifies
-nine correctness contracts (native _id indexes remain):
+ten current correctness contracts (native _id indexes remain):
 
 | Collection | Required index |
 | --- | --- |
@@ -166,6 +177,10 @@ nine correctness contracts (native _id indexes remain):
 | members | unique sparse memberPhone |
 | members | unique sparse memberNick |
 | authSessions | expiresAt TTL, expireAfterSeconds=0 |
+| trainerApplications | unique memberId, partial filter status in PENDING/APPROVED |
+
+Validate the TrainerApplication partial-filter feature against the selected supported
+Mongo version/FCV; transaction support alone does not prove index compatibility.
 
 Missing required indexes may be created; duplicates/incompatible indexes block
 startup. There is no destructive synchronization or duplicate deletion. Resolve
@@ -177,6 +192,27 @@ of application artifacts; .tmp/final directories must support hard links, reads,
 writes and cleanup on a compatible filesystem. Startup tests capabilities, not
 durability. Verify target volume identity, ownership/permissions, capacity, survival
 across application replacement and backup/restore. DB backups alone omit images.
+If the API uses ephemeral storage, replacement loses image bytes while Mongo retains
+their paths, including uploads/gym/...; member, Program, Community and Gym image URLs
+then fail. Persistent storage is required; object storage is not a drop-in supported
+configuration. Successful abandoned/replaced images have no automatic garbage collector;
+monitor capacity and approve reference-aware retention separately.
+
+## Post-Gym compatibility
+
+Program.gymId is optional: missing/null legacy relations remain valid. Public linked
+Programs require an ACTIVE Gym under current eligibility rules; independent Programs
+remain supported. Gym Trainers are derived from eligible Programs, not employment.
+Reservation.venueSnapshot can be absent for legacy reservations; reads return no
+historical venue rather than inferring/backfilling today's Program/Gym address.
+No mandatory Gym-relation or Reservation venueSnapshot backfill is required. The older
+programRevision startup backfill remains additive/idempotent and is a separate concern.
+
+Gym/Program binding and reservation venue updates use the existing transaction/revision
+fences. Admin Gym management uses /_admin/gyms and /_admin/gyms/detail[?id=...]; creation
+requires existing uploaded image references and starts PAUSED, then editing can publish
+ACTIVE. Gym/Program performance indexes are not part of the critical correctness gate;
+review non-destructive creation and representative-data performance separately.
 
 ## Batch policy
 
@@ -193,6 +229,58 @@ BATCH_ROLLBACK is a reconciliation job name, not a DB rollback operation.
 There is no distributed locking/exactly-once guarantee. Avoid duplicate schedulers
 and overlapping releases; monitor errors/completion and long-running overlap.
 Batch has an internal greeting endpoint, not /health or /ready.
+
+## Signal-driven shutdown (G7B-A)
+
+Both entrypoints explicitly enable Nest shutdown hooks for SIGTERM and SIGINT.
+Nest's existing single-cleanup guard ignores repeated/mixed signals while shutdown
+is in progress; no parallel app.close()/signal-handler implementation is registered.
+The installed lifecycle runs module-destroy hooks, beforeApplicationShutdown,
+HTTP/application disposal, then onApplicationShutdown. Nest removes its handlers and
+re-raises the original signal after successful cleanup. Signal termination is expected
+(not necessarily exit code 0); a thrown cleanup failure is logged by Nest and exits 1.
+The supervisor must deliver signals to the actual Node process, not just a wrapper shell.
+
+API uses the existing Apollo/Express integration. GraphQLModule.onModuleDestroy stops
+Apollo, whose installed HTTP drain plugin stops the listener, closes idle sockets and
+allows active HTTP requests up to **10 seconds**, then closes remaining sockets.
+OperationsService clears readiness in beforeApplicationShutdown, which can occur
+after Apollo has already stopped accepting connections. Do not require a final HTTP
+503 before connection refusal. Withdraw edge traffic before termination where the
+platform supports it. Nest's Express adapter subsequently closes the HTTP server;
+the existing Nest/Mongoose onApplicationShutdown hook owns connection.close().
+There is no redundant custom Mongo disconnect.
+
+Requests completing within that window can finish with Mongo still connected.
+Socket closure at the drain limit is not proof that every resolver completed or every
+business operation was cancelled/rolled back. Clients may have an uncertain result;
+retain existing booking/create idempotency and conflict handling. No stronger transaction
+or HTTP admission guarantee is added. API resource cleanup has no new global watchdog;
+the deployment supervisor must enforce its measured finite termination grace period.
+
+Batch keeps the existing 00/20/40 second jobs and business calculations. Its module-destroy
+hook first blocks new job admission and stops registered cron jobs, then waits for the
+currently admitted jobs while Mongo remains open. Default drain budget is 30 seconds;
+on timeout it logs a fixed diagnostic and continues Nest HTTP/resource cleanup. A failed
+in-flight job, scheduler-stop failure or drain timeout is reported as failure by the
+final root-module shutdown hook after imported Mongoose cleanup, causing exit 1.
+Drain expiry does not undo already committed reconciliation writes; partial cached
+counts/ranks remain the responsibility of a subsequent normal reconciliation run.
+
+An explicit default **60-second total batch deadline**, started when shutdown begins,
+exits 1 only if cleanup hangs past that deadline. It is an emergency fallback after
+cleanup was requested, not the normal shutdown path; full cleanup cannot be guaranteed
+when that fallback fires. Configure BATCH_DRAIN_TIMEOUT_MS < BATCH_SHUTDOWN_TIMEOUT_MS.
+The final hook clears the watchdog on completed cleanup. Give the actual Node process
+a platform termination grace period greater than the configured total deadline plus
+signal-delivery/monitoring margin; rehearse API and batch on the target OS. Do not start
+a replacement singleton batch until the old process has exited, including timeout paths.
+
+Windows process.kill(SIGTERM/SIGINT) does not test graceful native signal delivery.
+The automated child fixtures use real OS signals on POSIX and IPC-triggered Node signal
+events on Windows, exercising the installed Nest handlers and real application/resource
+lifecycle. Native POSIX delivery and the production supervisor/container remain target-
+platform launch checks. Never signal the user's healthy local development servers.
 
 ## Exact install, build and start
 
@@ -260,12 +348,13 @@ and POST-DEPLOY CHECK gates remain unchecked.
 
 - [ ] PRE-DEPLOY / REQUIRES DEPLOYMENT ENVIRONMENT: approved artifact/commit pair, owners, rollback pair and Final Release QA sign-off recorded.
 - [ ] BUILD / REQUIRES DEPLOYMENT ENVIRONMENT: fresh pinned-toolchain installs/typechecks/builds pass on target OS; lockfiles unchanged; built public URLs match the intended origin.
-- [ ] DATABASE / REQUIRES DEPLOYMENT ENVIRONMENT: DB identity/network/permissions/topology and nine index contracts pass API/batch gates; no unreviewed destructive repair.
+- [ ] DATABASE / REQUIRES DEPLOYMENT ENVIRONMENT: GymFlow identity/network/permissions/topology and ten index contracts pass API/batch gates; GymFlow_dev stays separate; no unreviewed destructive repair or development seeds.
 - [ ] STORAGE / REQUIRES DEPLOYMENT ENVIRONMENT: volume mounted at UPLOAD_ROOT, correct runtime identity/capabilities/capacity; same volume survives application replacement.
 - [ ] SECURITY / REQUIRES DEPLOYMENT ENVIRONMENT: HTTPS/domain/routing, exact CORS, independent secrets, preserved cookie attributes, restricted internal ports and no secret/body logging.
 - [ ] BACKUP / REQUIRES DEPLOYMENT ENVIRONMENT: coherent DB/upload recovery points and successful restore drill; retention/recovery owners approved.
 - [ ] ROLLBACK / REQUIRES DEPLOYMENT ENVIRONMENT: previous compatible artifact pair available; non-destructive rollback rehearsed on an isolated target.
 - [ ] STARTUP / REQUIRES DEPLOYMENT ENVIRONMENT: API passes configuration -> Mongo -> storage -> backfill -> readiness; one batch starts on its separate internal port without errors.
+- [ ] SHUTDOWN / REQUIRES DEPLOYMENT ENVIRONMENT: actual Node processes receive SIGTERM/SIGINT, API drain/resource cleanup completes within platform grace, batch budgets fit that grace, failures alert and singleton replacement waits for old-process exit. Rehearse on the target OS.
 - [ ] POST-DEPLOY CHECK: complete and record every smoke row below; only then sign off release QA/cutover.
 
 ## Post-deployment smoke plan (not executed here)
@@ -277,11 +366,13 @@ browser/device, result and evidence for every row. Failures block sign-off.
 | Area | Required observable result |
 | --- | --- |
 | Home/locales | /, /kr, /ru and localized direct links render; translations and destination survive locale changes. English is unprefixed default. |
-| Register/login | /account/join registers USER/TRAINER and logs in; invalid inputs/credentials give useful feedback; ADMIN self-signup rejects. |
+| Register/login | /account/join registers USER only and logs in; invalid inputs/credentials give useful feedback; TRAINER/ADMIN self-signup rejects. Trainer promotion remains Admin-reviewed. |
 | Refresh/logout | Hard refresh/direct private link restores session; production refresh cookie has required attributes; logout stays logged out after refresh. |
 | Trainers | /trainer search/sort/pagination and /trainer/detail?trainerId=... work with real data/images. |
 | Programs | /program and /program/detail?id=... display/filter correctly; own create/edit via /mypage?category=addProgram or myPrograms works; stale edit conflict preserves persisted state. |
-| Images | Permitted upload retrieves at its /uploads URL and survives application replacement; temporary/non-image paths stay blocked. |
+| Images | Authorized member/article/program/gym uploads retrieve at their /uploads URLs and survive application replacement; Gym uploads require ADMIN; temporary/non-image paths stay blocked. |
+| Gyms | /gym and /gym/detail?id=... render eligible records; Admin list/create-PAUSED/edit/upload/publish-ACTIVE works through /_admin/gyms; PAUSED/DELETE remain private. Legacy Program.gymId and Reservation.venueSnapshot absence remains valid without backfill. |
+| Trainer applications | /_admin/trainer-applications and detail?applicationId=... list/review with ACTIVE ADMIN; approve/reject enforce current backend permissions; ordinary member updates do not bypass promotion review. |
 | Booking/conflicts | /program/booking?id=... creates an eligible booking; repeat/overlap/full-session attempts reject without duplicates/over-capacity. |
 | My Bookings | /mypage?category=myBookings shows own booking/actions; other USER cannot manage it. |
 | Trainer transitions | /mypage?category=trainerReservations performs allowed own-reservation transitions and rejects illegal/other-owner actions. |
@@ -331,3 +422,56 @@ Reference behavior: [Next config env](https://nextjs.org/docs/15/pages/api-refer
 [Yarn frozen install](https://classic.yarnpkg.com/lang/en/docs/cli/install/),
 [npm ci](https://docs.npmjs.com/cli/v10/commands/npm-ci/) and
 [cookie prefix/attribute rules](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+
+## G7B-A verification evidence — November 1, 2026
+
+The missing signal registration in both entrypoints is fixed using Nest's existing
+lifecycle. Batch adds bounded admission/draining and a nonzero emergency deadline;
+business jobs, auth/cookies/roles, GraphQL/database schemas and frontend/Admin UX
+are unchanged. This supersedes G7A's shutdown-wiring code blocker, not the external
+infrastructure and target-platform launch gates above.
+
+Validation used an owned temporary tracked-source snapshot on Windows, reusing the
+existing installed dependencies. Local application env files and uploads were not
+copied; Mongo binaries were reused with runtime downloads disabled. Tests requiring
+writes used only their existing disposable Mongo/storage fixtures. The shutdown child
+fixture additionally rejects any URI outside its owned loopback shutdown_* databases.
+Validation never connected to or mutated GymFlow or GymFlow_dev, and no seed tool ran.
+Tests signalled only owned children. Applying the source patch subsequently triggered
+the user's existing Nest --watch supervisor to rebuild/reload the development API
+(listener PID 13004 -> 1372). No manual restart/stop command or test signal targeted
+that server; its health and readiness returned HTTP 200. The unchanged watch supervisor
+had no production command flag. Its existing development startup/backfill behavior
+can run again on reload; whether it changed any GymFlow_dev records was not measured.
+Frontend listener PID 24480 remained unchanged. Do not interpret this evidence as
+proof that the development API process never restarted during source application.
+
+| Check | Result |
+| --- | --- |
+| API / batch no-emit TypeScript | PASS for both applications. |
+| Full backend unit suite | 29 suites / 1028 tests passed. |
+| Full backend integration suite | 24 suites / 1087 tests passed on disposable fixtures. |
+| New shutdown coverage (included above) | 17 unit checks plus 10 isolated child-process cases. |
+| API / batch production builds | PASS; both compiled main.js artifacts retained together. |
+| Scoped non-fixing TypeScript lint | PASS, zero errors/warnings. |
+
+The 2115 tests across 53 suites include lifecycle/configuration, auth, Program,
+Reservation, Gym, TrainerApplication, upload/security and production-readiness coverage.
+After correcting three test-only unbound-method assertions, the 17 shutdown unit
+checks and scoped lint were rerun and passed; no implementation changed after the
+full regression/build run. These totals are the actual full suites, not G7A's 601-test
+subset or a count inflated by repeated focused runs.
+
+Child-process cases execute the actual API/batch TypeScript entrypoints with owned
+root modules, real Nest/Express/Apollo/Mongoose and deterministic batch work. They
+verify signal registration, SIGTERM/SIGINT handler paths, mixed duplicate signals,
+HTTP/GraphQL completion with Mongo open, listener refusal, readiness clearing,
+Mongoose close ordering, cleanup failure, blocked new batch work, drain timeout and
+hung-cleanup deadline. An unfinished HTTP request is cut off by the installed Apollo
+10-second limit before resource closure. Batch failure/deadline cases exit 1.
+
+Windows used IPC-triggered Node signal events, not a claim of native POSIX delivery.
+No fresh dependency install, target-OS packaging, production process-manager signal
+delivery, TLS/proxy, persistent-volume replacement or backup/restore drill is claimed.
+The frontend had no source changes and was not rebuilt in this backend-only phase.
+The two protected user-modified files remain unchanged and excluded from the commit.

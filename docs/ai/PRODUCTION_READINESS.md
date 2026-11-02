@@ -229,10 +229,14 @@ TG-B3 requires an APPROVED owner/Gym access pair for linked venue writes and pub
 eligibility. The same access record is transactionally fenced before new bookings
 and contends with revocation; previously committed Reservations retain their status
 and immutable venue history. Independent/ONLINE Programs do not require Gym access.
-No live database/index creation, legacy approval or QA/demo cutover is part of these
-phases. The normal API remains stopped to prevent development startup writes.
-Existing GymFlow_dev links have not been modified or exercised against enforcement;
-prepare compatibility/fixtures only in a separately authorized cutover phase.
+No live database/index creation, legacy approval or QA/demo cutover was part of
+TG-B1 through TG-B3. Those phases left the normal API stopped pending cutover.
+TG-B4's separately authorized development-only fixture is documented in
+apps/gymflow-api/dev/TRAINER_GYM_ACCESS_QA.md. It verifies exact GymFlow_dev identity
+and known fictional provenance, then uses the real request/moderation lifecycle;
+it does not rewrite Programs or migrate real authorization evidence. Production
+GymFlow remains outside that procedure. Normal development startup requires the
+fixture/idempotency/index/preservation gates described there to pass first.
 
 Gym is independent, Admin-managed and created PAUSED; publish ACTIVE after existing
 gym upload references validate. Trainers shown for a Gym derive from eligible

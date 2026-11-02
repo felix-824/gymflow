@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import 'reflect-metadata';
-import { model, Types, PipelineStage } from 'mongoose';
+import { model, Types, PipelineStage, mongo } from 'mongoose';
 import { assertProgram } from '../src/libs/program.validation';
 import ProgramSchema from '../src/schemas/Program.model';
 import { ProgramCategory, ProgramLocation, ProgramStatus, ProgramType } from '../src/libs/enums/program.enum';
@@ -178,7 +178,7 @@ describe('Program lifecycle and discovery', () => {
 			dependency(like),
 			dependency(reservationModel),
 			dependency(reviewModel),
-			dependency({ findOne: () => primaryQuery(null), create: jest.fn(async () => []) }),
+			dependency({ findOne: () => primaryQuery(null), create: jest.fn(() => Promise.resolve([])) }),
 			dependency({ findOneAndUpdate: () => primaryQuery({ _id: owner, memberPrograms: 1 }) }),
 			dependency({}),
 		);
@@ -239,6 +239,17 @@ describe('Program lifecycle and discovery', () => {
 		expect(modelMock.create.mock.calls[0][0][0]).not.toHaveProperty('programLikes');
 		expect(modelMock.create.mock.calls[0][0][0]).not.toHaveProperty('createRequestId');
 		expect(member.memberStatsEditor).not.toHaveBeenCalled();
+	});
+	it('returns a same-request retry conflict when create storage contention is exhausted', async () => {
+		modelMock.db.transaction.mockRejectedValueOnce(
+			new mongo.MongoServerError({
+				code: 112,
+				message: 'Owned write conflict',
+				errorLabels: ['TransientTransactionError'],
+			}),
+		);
+		await expect(service.createProgram(owner, valid())).rejects.toThrow('Retry the same request');
+		expect(modelMock.create).not.toHaveBeenCalled();
 	});
 	it('rejects a non-trainer owner even when called directly', async () => {
 		member.getMember.mockResolvedValue({ memberType: MemberType.USER, memberStatus: MemberStatus.ACTIVE });

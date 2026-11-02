@@ -229,9 +229,8 @@ describe('G6H transaction, fixture preservation and derived public relationships
 			.db!.collection('members')
 			.aggregate([{ $match: { memberType: 'TRAINER', memberStatus: 'ACTIVE' } }, ...trainerGymStages(naruId)])
 			.toArray();
-		expect(trainers.map((member) => String(member._id)).sort()).toEqual([jiwonId, lucaId].map(String).sort());
-		expect(trainers.every((member) => !('gymId' in member))).toBe(true);
-		expect(trainers.find((member) => String(member._id) === String(lucaId))?.memberPrograms).toBe(2);
+		// Legacy demo links are not authorization. TG-B3 does not approve/cut over these fixtures.
+		expect(trainers).toEqual([]);
 		const inserted = await connection.db!.collection('programs').findOne({ _id: gymDemoProgramId });
 		expect(inserted).toMatchObject({
 			programRevision: 0,

@@ -95,12 +95,10 @@ export class ProgramService implements OnModuleInit {
 		try {
 			return await this.programModel.db.transaction(
 				async (session) => {
+					// Reconcile a concurrent committed receipt before authorizing any new venue use.
+					const committed = await this.createRequestModel.findOne(selector).session(session).lean().exec();
+					if (committed) return this.recoverCreatedProgram(committed, payloadHash, session);
 					const programId = new Types.ObjectId();
-					await this.createRequestModel.create([{ ...selector, payloadHash, programId }], { session });
-					const [program] = await this.programModel.create(
-						[{ ...fields, _id: programId, memberId, programStatus: ProgramStatus.ACTIVE }],
-						{ session },
-					);
 					const trainer = await this.memberModel
 						.findOneAndUpdate(
 							{ _id: memberId, memberType: MemberType.TRAINER, memberStatus: MemberStatus.ACTIVE },
@@ -109,7 +107,21 @@ export class ProgramService implements OnModuleInit {
 						)
 						.exec();
 					if (!trainer) throw new BadRequestException('An active trainer must own the program');
-					if (program.gymId != null) await this.gymService.fenceProgramVenue(program, session);
+					if (fields.gymId != null)
+						await this.gymService.fenceProgramVenue(
+							{
+								memberId,
+								gymId: fields.gymId,
+								programLocation: fields.programLocation!,
+								programAddress: fields.programAddress,
+							},
+							session,
+						);
+					await this.createRequestModel.create([{ ...selector, payloadHash, programId }], { session });
+					const [program] = await this.programModel.create(
+						[{ ...fields, _id: programId, memberId, programStatus: ProgramStatus.ACTIVE }],
+						{ session },
+					);
 					return program;
 				},
 				{ readPreference: 'primary', readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
@@ -117,7 +129,9 @@ export class ProgramService implements OnModuleInit {
 		} catch (error: unknown) {
 			if (
 				error instanceof mongo.MongoServerError &&
-				(error.code === 11000 || error.hasErrorLabel('UnknownTransactionCommitResult'))
+				(error.code === 11000 ||
+					error.hasErrorLabel('UnknownTransactionCommitResult') ||
+					error.hasErrorLabel('TransientTransactionError'))
 			) {
 				// Read the winner after the transaction has ended, never in its aborted session.
 				const receipt = await this.createRequestModel.findOne(selector).read('primary').lean().exec();
@@ -128,21 +142,26 @@ export class ProgramService implements OnModuleInit {
 		}
 	}
 
-	private async recoverCreatedProgram(receipt: ProgramCreateRequest, payloadHash: string): Promise<Program> {
+	private async recoverCreatedProgram(
+		receipt: ProgramCreateRequest,
+		payloadHash: string,
+		session?: ClientSession,
+	): Promise<Program> {
 		if (receipt.payloadHash !== payloadHash)
 			throw new ConflictException({
 				message: 'This create request belongs to a different Program submission.',
 				reason: 'PROGRAM_CREATE_PAYLOAD_CONFLICT',
 			});
-		const program = await this.programModel
+		const query = this.programModel
 			.findOne({
 				_id: receipt.programId,
 				memberId: receipt.memberId,
 				programStatus: { $ne: ProgramStatus.DELETE },
 			})
 			.read('primary')
-			.lean()
-			.exec();
+			.lean();
+		if (session) query.session(session);
+		const program = await query.exec();
 		if (!program)
 			throw new ConflictException({
 				message: 'This create request was already used. The original Program is unavailable.',

@@ -27,6 +27,7 @@ import { AdminGym } from '../src/libs/dto/gym/gym';
 import { Member } from '../src/libs/dto/member/member';
 import { Reservation } from '../src/libs/dto/reservation/reservation';
 import { ProgramCreateRequest } from '../src/libs/types/program-create-request';
+import { TrainerGymAccess } from '../src/libs/dto/trainer-gym-access/trainer-gym-access';
 import { MemberStatus, MemberType } from '../src/libs/enums/member.enum';
 import { ProgramType, ProgramCategory, ProgramLocation, ProgramStatus } from '../src/libs/enums/program.enum';
 import { GymLocation, GymStatus } from '../src/libs/enums/gym.enum';
@@ -124,6 +125,9 @@ describe('Program Gym relation, public eligibility and transactional venue seria
 			gymImages: [image],
 			gymStatus: GymStatus.ACTIVE,
 		});
+		// Explicit permissions for this owned venue-regression fixture, never application data.
+		await grant(trainer._id, gym._id);
+		await grant(other._id, gym._id);
 		await connection.model('TrainerSchedule').create({
 			memberId: trainer._id,
 			dayOfWeek: TrainerScheduleDayOfWeek.TUE,
@@ -176,8 +180,20 @@ describe('Program Gym relation, public eligibility and transactional venue seria
 			errors?: { message: string }[];
 		};
 	}
+	async function grant(trainerId: Types.ObjectId, gymId: Types.ObjectId) {
+		const accessModel = connection.model<TrainerGymAccess>('TrainerGymAccess');
+		await accessModel.create({
+			trainerId,
+			gymId,
+			status: 'APPROVED',
+			relationshipType: 'FACILITY_PERMISSION',
+			requestNote: 'Owned regression permission.',
+			reviewedBy: admin._id,
+			reviewedAt: new Date(),
+		});
+	}
 	async function secondGym(extra: object = {}) {
-		return gyms.create({
+		const record = await gyms.create({
 			gymName: 'Second Gym',
 			gymLocation: GymLocation.SEOUL,
 			gymAddress: 'Seoul venue',
@@ -185,6 +201,8 @@ describe('Program Gym relation, public eligibility and transactional venue seria
 			gymStatus: GymStatus.ACTIVE,
 			...extra,
 		});
+		await grant(trainer._id, record._id);
+		return record;
 	}
 
 	it.each([ProgramType.PT_1ON1, ProgramType.GROUP_CLASS])(
@@ -409,6 +427,7 @@ describe('Program Gym relation, public eligibility and transactional venue seria
 			memberPassword: 'fixture',
 			memberType: MemberType.TRAINER,
 		});
+		await grant(pausedOnly._id, gym._id);
 		const pausedProgram = await create({ gymId: String(gym._id) }, pausedOnly);
 		await programs.updateOne({ _id: pausedProgram._id }, { $set: { programStatus: ProgramStatus.PAUSED } });
 		expect(total(await trainers())).toBe(3);

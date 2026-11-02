@@ -1,6 +1,7 @@
 import { PipelineStage, Types } from 'mongoose';
 import { GymStatus } from './enums/gym.enum';
 import { ProgramStatus } from './enums/program.enum';
+import { approvedProgramAccessLookup } from './trainer-gym-access.aggregation';
 
 export const publicGymProjection = {
 	_id: 1,
@@ -19,7 +20,7 @@ export const publicGymProjection = {
 // Keep the stored relation in management results, even when public venue data is unavailable.
 export function programGymStages(
 	publicOnly: boolean,
-): (PipelineStage.Lookup | PipelineStage.Unwind | PipelineStage.Match | PipelineStage.Set)[] {
+): (PipelineStage.Lookup | PipelineStage.Unwind | PipelineStage.Match | PipelineStage.Set | PipelineStage.Unset)[] {
 	return [
 		{
 			$lookup: {
@@ -40,14 +41,16 @@ export function programGymStages(
 		{ $unwind: { path: '$gymData', preserveNullAndEmptyArrays: true } },
 		...(publicOnly
 			? [
+					approvedProgramAccessLookup(),
 					{
 						$match: {
 							$or: [
 								{ $expr: { $in: [{ $type: '$gymId' }, ['missing', 'null']] } },
-								{ 'gymData._id': { $exists: true } },
+								{ 'gymData._id': { $exists: true }, '_approvedGymAccess.0': { $exists: true } },
 							],
 						},
 					},
+					{ $unset: '_approvedGymAccess' },
 				]
 			: []),
 		{ $set: { gymData: { $ifNull: ['$gymData', null] } } },

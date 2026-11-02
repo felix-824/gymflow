@@ -6,6 +6,7 @@ import ProgramSchema from '../../schemas/Program.model';
 import { AuthModule } from '../auth/auth.module';
 import { GymResolver } from './gym.resolver';
 import { GymService } from './gym.service';
+import { TrainerGymAccessGuardModule } from '../trainer-gym-access/trainer-gym-access-guard.module';
 
 @Module({
 	imports: [
@@ -15,6 +16,7 @@ import { GymService } from './gym.service';
 			{ name: 'Program', schema: ProgramSchema },
 		]),
 		AuthModule,
+		TrainerGymAccessGuardModule,
 	],
 	providers: [GymResolver, GymService],
 	exports: [GymService],

@@ -225,11 +225,14 @@ retention separately.
 
 TG-B1 adds Trainer Gym Access request/history and approved-Gym owner queries.
 TG-B2 adds separate ACTIVE ADMIN review/revoke operations and bounded Admin reads.
-Neither phase enables Program/public/booking access enforcement, proof uploads or
-a legacy access backfill. Existing Gym-linked Programs remain eligible under the
-existing rules below. The correctness index is source-registered; no live database
-index creation is part of TG-B1/TG-B2 validation. The normal API remains stopped
-during these phases to prevent development auto-index creation.
+TG-B3 requires an APPROVED owner/Gym access pair for linked venue writes and public
+eligibility. The same access record is transactionally fenced before new bookings
+and contends with revocation; previously committed Reservations retain their status
+and immutable venue history. Independent/ONLINE Programs do not require Gym access.
+No live database/index creation, legacy approval or QA/demo cutover is part of these
+phases. The normal API remains stopped to prevent development startup writes.
+Existing GymFlow_dev links have not been modified or exercised against enforcement;
+prepare compatibility/fixtures only in a separately authorized cutover phase.
 
 Gym is independent, Admin-managed and created PAUSED; publish ACTIVE after existing
 gym upload references validate. Trainers shown for a Gym derive from eligible
@@ -238,9 +241,20 @@ Programs, not an employment/ownership relationship.
 Program.gymId is optional: missing/null legacy relations remain valid. ONLINE
 Programs cannot reference a Gym. Linked physical Programs must match the ACTIVE
 Gym's location/address. Public Programs require ACTIVE Program and ACTIVE TRAINER;
-a non-null Gym relation additionally needs an ACTIVE resolvable Gym. PAUSED/DELETE
-or missing linked Gyms hide linked Programs from public results; independent
-Programs remain supported. Public Gym list/detail expose ACTIVE Gyms.
+a non-null Gym relation additionally needs an ACTIVE resolvable Gym and current
+APPROVED TrainerGymAccess matching Program.memberId + Program.gymId. Missing or
+non-approved access hides linked Programs without altering stored Program state.
+PAUSED/DELETE or missing linked Gyms also hide them. Gym-derived Trainers still need
+at least one eligible Program; access approval alone does not list a Trainer.
+Independent Programs remain supported. Public Gym list/detail expose ACTIVE Gyms.
+
+Program create receipts reconcile already committed requests even after later
+revocation, without restoring eligibility. Metadata edits, pause and permitted
+unlink/ONLINE recovery do not require renewed access to the old venue. Target venue
+link/reassignment and Gym-linked reactivation require current approved owner access.
+Booking write order remains Members -> Program -> Gyms -> TrainerGymAccess ->
+Schedule -> Reservation. The access fence increments only internal __v with
+timestamps disabled; it does not rewrite moderation history or venueSnapshot.
 
 New physical bookings capture immutable Reservation.venueSnapshot inside the booking
 transaction: Program location/address and optional Gym ID/name. Later Gym/Program

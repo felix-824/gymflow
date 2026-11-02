@@ -21,6 +21,7 @@ import { assertGymKeys, assertGymsInquiry, gymEditableFields, normalizeGym } fro
 import { uploadRoot } from '../../libs/upload-storage';
 import { publicGymProjection as publicProjection } from '../../libs/gym.aggregation';
 import { Program } from '../../libs/dto/program/program';
+import { TrainerGymAccessGuardService } from '../trainer-gym-access/trainer-gym-access-guard.service';
 
 type GymRecord = AdminGym & { __v: number };
 const adminProjection = { ...publicProjection, gymStatus: 1, gymRevision: 1, deletedAt: 1 };
@@ -31,12 +32,15 @@ export class GymService {
 		@InjectModel('Gym') private readonly gymModel: Model<GymRecord>,
 		@InjectModel('Member') private readonly memberModel: Model<Member>,
 		@InjectModel('Program') private readonly programModel: Model<Program>,
+		private readonly accessGuard: TrainerGymAccessGuardService,
 	) {}
 
 	// Call only inside the parent mutation transaction. Real writes serialize relation changes,
 	// bookings and Gym edits. Lock both old/new venues in stable order when moving a Program.
 	async fenceProgramVenue(
-		program: Pick<Program, 'programLocation' | 'programAddress'> & { gymId?: string | Types.ObjectId | null },
+		program: Pick<Program, 'memberId' | 'programLocation' | 'programAddress'> & {
+			gymId?: string | Types.ObjectId | null;
+		},
 		session: ClientSession,
 		previousGymId?: Types.ObjectId | null,
 	): Promise<AdminGym | null> {
@@ -62,6 +66,7 @@ export class GymService {
 				venue = gym;
 			}
 		}
+		if (nextId) await this.accessGuard.fenceApprovedAccess(program.memberId, nextId, session);
 		return venue;
 	}
 

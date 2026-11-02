@@ -149,6 +149,7 @@ describe('Trainer Gym Access validation and persistence contracts', () => {
 			},
 			{ key: { trainerId: 1, createdAt: -1, _id: -1 }, unique: undefined, partial: undefined },
 			{ key: { trainerId: 1, gymId: 1, createdAt: -1, _id: -1 }, unique: undefined, partial: undefined },
+			{ key: { status: 1, createdAt: -1, _id: -1 }, unique: undefined, partial: undefined },
 		]);
 	});
 	it.each([11000, 112])('maps storage contention %i to a conflict', async (code) => {

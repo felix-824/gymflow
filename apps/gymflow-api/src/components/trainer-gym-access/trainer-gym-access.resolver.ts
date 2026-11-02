@@ -13,10 +13,63 @@ import {
 	TrainerGymAccessInput,
 } from '../../libs/dto/trainer-gym-access/trainer-gym-access.input';
 import { TrainerGymAccessService } from './trainer-gym-access.service';
+import { TrainerGymAccessAdminService } from './trainer-gym-access-admin.service';
+import {
+	TrainerGymAccessAdmin,
+	TrainerGymAccessesAdmin,
+} from '../../libs/dto/trainer-gym-access/trainer-gym-access-admin';
+import {
+	TrainerGymAccessesAdminInquiry,
+	TrainerGymAccessReview,
+	TrainerGymAccessRevoke,
+} from '../../libs/dto/trainer-gym-access/trainer-gym-access-admin.input';
 
 @Resolver()
 export class TrainerGymAccessResolver {
-	constructor(private readonly accessService: TrainerGymAccessService) {}
+	constructor(
+		private readonly accessService: TrainerGymAccessService,
+		private readonly adminService: TrainerGymAccessAdminService,
+	) {}
+
+	@Roles(MemberType.ADMIN)
+	@UseGuards(RolesGuard)
+	@Query(() => TrainerGymAccessesAdmin)
+	async getTrainerGymAccessesByAdmin(
+		@AuthMember('_id') adminId: Types.ObjectId,
+		@Args('input') input: TrainerGymAccessesAdminInquiry,
+	): Promise<TrainerGymAccessesAdmin> {
+		return await this.adminService.getTrainerGymAccessesByAdmin(adminId, input);
+	}
+
+	@Roles(MemberType.ADMIN)
+	@UseGuards(RolesGuard)
+	@Query(() => TrainerGymAccessAdmin)
+	async getTrainerGymAccessByAdmin(
+		@AuthMember('_id') adminId: Types.ObjectId,
+		@Args('accessId') accessId: string,
+	): Promise<TrainerGymAccessAdmin> {
+		return await this.adminService.getTrainerGymAccessByAdmin(adminId, accessId);
+	}
+
+	@Roles(MemberType.ADMIN)
+	@UseGuards(RolesGuard)
+	@Mutation(() => TrainerGymAccessAdmin)
+	async reviewTrainerGymAccess(
+		@AuthMember('_id') adminId: Types.ObjectId,
+		@Args('input') input: TrainerGymAccessReview,
+	): Promise<TrainerGymAccessAdmin> {
+		return await this.adminService.reviewTrainerGymAccess(adminId, input);
+	}
+
+	@Roles(MemberType.ADMIN)
+	@UseGuards(RolesGuard)
+	@Mutation(() => TrainerGymAccessAdmin)
+	async revokeTrainerGymAccess(
+		@AuthMember('_id') adminId: Types.ObjectId,
+		@Args('input') input: TrainerGymAccessRevoke,
+	): Promise<TrainerGymAccessAdmin> {
+		return await this.adminService.revokeTrainerGymAccess(adminId, input);
+	}
 
 	@Roles(MemberType.TRAINER)
 	@UseGuards(RolesGuard)

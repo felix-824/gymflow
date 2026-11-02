@@ -188,7 +188,7 @@ performance; declarations do not prove a production index exists.
 | programs | { gymId: 1, programStatus: 1, memberId: 1 }; { programStatus: 1, programLocation: 1, programType: 1, programCategory: 1 }; { memberId: 1, programStatus: 1, createdAt: -1 } |
 | reservations | { memberId: 1, reservationDate: 1 }; { trainerId: 1, reservationDate: 1 }; { programId: 1, reservationDate: 1, startTime: 1 } |
 | trainerApplications | { memberId: 1, createdAt: -1, _id: -1 } |
-| trainerGymAccesses | { trainerId: 1, createdAt: -1, _id: -1 }; { trainerId: 1, gymId: 1, createdAt: -1, _id: -1 } |
+| trainerGymAccesses | { trainerId: 1, createdAt: -1, _id: -1 }; { trainerId: 1, gymId: 1, createdAt: -1, _id: -1 }; { status: 1, createdAt: -1, _id: -1 } |
 | reviews | { programId: 1, createdAt: -1, _id: -1 } |
 
 Reservation concurrency relies on service transactions/fences, not a nonexistent
@@ -223,11 +223,13 @@ retention separately.
 
 ## Gym and Reservation deployment compatibility
 
-TG-B1 adds Trainer Gym Access request/history and approved-Gym owner queries only.
-It does not enable moderation, Program/public/booking access enforcement, proof
-uploads or a legacy access backfill. Existing Gym-linked Programs remain eligible
-under the existing rules below. The new correctness index is source-registered;
-no live database index creation is part of TG-B1 validation.
+TG-B1 adds Trainer Gym Access request/history and approved-Gym owner queries.
+TG-B2 adds separate ACTIVE ADMIN review/revoke operations and bounded Admin reads.
+Neither phase enables Program/public/booking access enforcement, proof uploads or
+a legacy access backfill. Existing Gym-linked Programs remain eligible under the
+existing rules below. The correctness index is source-registered; no live database
+index creation is part of TG-B1/TG-B2 validation. The normal API remains stopped
+during these phases to prevent development auto-index creation.
 
 Gym is independent, Admin-managed and created PAUSED; publish ACTIVE after existing
 gym upload references validate. Trainers shown for a Gym derive from eligible

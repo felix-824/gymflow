@@ -6,6 +6,7 @@ import TrainerGymAccessSchema from '../../schemas/TrainerGymAccess.model';
 import { AuthModule } from '../auth/auth.module';
 import { TrainerGymAccessService } from './trainer-gym-access.service';
 import { TrainerGymAccessResolver } from './trainer-gym-access.resolver';
+import { TrainerGymAccessAdminService } from './trainer-gym-access-admin.service';
 
 @Module({
 	imports: [
@@ -16,6 +17,6 @@ import { TrainerGymAccessResolver } from './trainer-gym-access.resolver';
 		]),
 		AuthModule,
 	],
-	providers: [TrainerGymAccessService, TrainerGymAccessResolver],
+	providers: [TrainerGymAccessService, TrainerGymAccessAdminService, TrainerGymAccessResolver],
 })
 export class TrainerGymAccessModule {}

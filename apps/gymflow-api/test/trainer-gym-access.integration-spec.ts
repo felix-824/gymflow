@@ -357,10 +357,10 @@ describe('Trainer Gym Access foundation on disposable replica set', () => {
 			{ total: 2 },
 		]);
 	});
-	it('has only foundation mutations and hides internal output fields in GraphQL', async () => {
+	it('keeps moderation separate from owner output fields in GraphQL', async () => {
 		const schema = app.get(GraphQLSchemaHost).schema;
 		for (const name of ['reviewTrainerGymAccess', 'revokeTrainerGymAccess'])
-			expect(schema.getMutationType()!.getFields()[name]).toBeUndefined();
+			expect(schema.getMutationType()!.getFields()[name]).toBeDefined();
 		for (const field of ['reviewedBy', 'revokedBy', '__v', 'proofImages']) {
 			const query =
 				'query($input:MyTrainerGymAccessesInquiry!){getMyTrainerGymAccesses(input:$input){list{' + field + '}}}';

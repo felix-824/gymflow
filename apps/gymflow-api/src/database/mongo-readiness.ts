@@ -9,6 +9,7 @@ import ReviewSchema from '../schemas/Review.model';
 import TrainerScheduleSchema from '../schemas/TrainerSchedule.model';
 import ViewSchema from '../schemas/View.model';
 import TrainerApplicationSchema from '../schemas/TrainerApplication.model';
+import TrainerGymAccessSchema from '../schemas/TrainerGymAccess.model';
 import { isDeepStrictEqual } from 'node:util';
 
 const operationTimeoutMS = 30000;
@@ -53,6 +54,7 @@ export const criticalMongoIndexes = [
 	MemberSchema,
 	AuthSessionSchema,
 	TrainerApplicationSchema,
+	TrainerGymAccessSchema,
 ].flatMap((schema) =>
 	schema
 		.indexes()

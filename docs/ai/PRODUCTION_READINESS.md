@@ -12,7 +12,7 @@ Production infrastructure preparation is the separate G7C phase.
 | This runbook | Current topology, configuration, release order, recovery and release gates. |
 | Both repository READMEs | Entrypoints linking here; not competing deployment procedures. |
 | BACKEND_MIGRATION.md, DECISIONS.md, NEXT_STEPS.md, FRONTEND_MIGRATION.md | October migration history. Their deferred schedules/reservations/reviews, USER/TRAINER signup, pre-Gym upload list, absent-frontend and coupled DB rollback claims are not current release instructions. |
-| .env.example in each repository | Secret-free variable templates. Backend comments still say nine indexes and omit gym from hard-link targets; current contracts are ten indexes and four upload targets below. Do not copy a populated local .env. |
+| .env.example in each repository | Secret-free variable templates. Backend comments still say nine indexes and omit gym from hard-link targets; current contracts are eleven indexes and four upload targets below. Do not copy a populated local .env. |
 | apps/gymflow-api/dev/*_DEMO.md and dev fixture scripts | Development-only content tools, never release migrations or production bootstrap. |
 | COMPLETED_TASKS.md | Historical evidence; not an executable deployment plan. |
 
@@ -151,7 +151,7 @@ migration is required below; do not invent one.
 ## Index verification before traffic
 
 Source: apps/gymflow-api/src/database/mongo-readiness.ts and schemas/*.model.ts.
-Production disables general autoIndex/autoCreate and checks **ten** correctness
+Production disables general autoIndex/autoCreate and checks **eleven** correctness
 contracts; native _id indexes remain. Through approved read-only Mongo administration
 tooling, inspect listIndexes on the intended DB and compare ordered keys,
 unique/sparse/TTL/partial options and simple/default collation with this table.
@@ -169,6 +169,7 @@ Record results before traffic; startup also verifies them.
 | members | { memberNick: 1 } | unique, sparse |
 | authSessions | { expiresAt: 1 } | expireAfterSeconds: 0 |
 | trainerApplications | { memberId: 1 } | unique; partialFilterExpression: { status: { $in: ['PENDING', 'APPROVED'] } } |
+| trainerGymAccesses | { trainerId: 1, gymId: 1 } | unique; partialFilterExpression: { status: { $in: ['PENDING', 'APPROVED'] } } |
 
 Startup can create absent indexes and waits for compatible builds. Duplicates,
 incompatible options or missing permissions fail startup; it never syncs/drops
@@ -177,7 +178,7 @@ backups; do not use destructive synchronization. Verify the TrainerApplication
 partial filter against target Mongo version/FCV. Index names are not fixed.
 
 Verify these declared non-unique indexes for common queries. They are **not**
-installed by the ten-index production gate. Review/provision missing ones
+installed by the eleven-index production gate. Review/provision missing ones
 non-destructively in the authorized release plan and assess representative-data
 performance; declarations do not prove a production index exists.
 
@@ -187,6 +188,7 @@ performance; declarations do not prove a production index exists.
 | programs | { gymId: 1, programStatus: 1, memberId: 1 }; { programStatus: 1, programLocation: 1, programType: 1, programCategory: 1 }; { memberId: 1, programStatus: 1, createdAt: -1 } |
 | reservations | { memberId: 1, reservationDate: 1 }; { trainerId: 1, reservationDate: 1 }; { programId: 1, reservationDate: 1, startTime: 1 } |
 | trainerApplications | { memberId: 1, createdAt: -1, _id: -1 } |
+| trainerGymAccesses | { trainerId: 1, createdAt: -1, _id: -1 }; { trainerId: 1, gymId: 1, createdAt: -1, _id: -1 } |
 | reviews | { programId: 1, createdAt: -1, _id: -1 } |
 
 Reservation concurrency relies on service transactions/fences, not a nonexistent
@@ -220,6 +222,12 @@ abandoned/replaced images have no automatic garbage collector; approve reference
 retention separately.
 
 ## Gym and Reservation deployment compatibility
+
+TG-B1 adds Trainer Gym Access request/history and approved-Gym owner queries only.
+It does not enable moderation, Program/public/booking access enforcement, proof
+uploads or a legacy access backfill. Existing Gym-linked Programs remain eligible
+under the existing rules below. The new correctness index is source-registered;
+no live database index creation is part of TG-B1 validation.
 
 Gym is independent, Admin-managed and created PAUSED; publish ACTIVE after existing
 gym upload references validate. Trainers shown for a Gym derive from eligible
@@ -439,7 +447,7 @@ All target-infrastructure gates remain unchecked until actual release evidence e
       cookie persistence; direct internal ports restricted.
 - [ ] Independent production secrets and controlled Admin access; no dev credentials,
       seed/test tools or GymFlow_dev alias in production configuration.
-- [ ] Actual GymFlow DB/cluster identity, grants, transactions/topology/FCV, ten correctness
+- [ ] Actual GymFlow DB/cluster identity, grants, transactions/topology/FCV, eleven correctness
       indexes and reviewed query indexes; no unapproved destructive repair.
 - [ ] Persistent UPLOAD_ROOT identity, API permissions/hard links/capacity, all four
       categories retrievable and retained across application replacement.

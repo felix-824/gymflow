@@ -116,7 +116,7 @@ describe('production Mongo configuration', () => {
 });
 
 describe('production Mongo readiness', () => {
-	it('derives all ten unique/TTL contracts, including trainer application eligibility', () => {
+	it('derives all eleven unique/TTL contracts, including Trainer Gym Access eligibility', () => {
 		expect(criticalMongoIndexes.map(({ collection, key, options }) => ({ collection, key, options }))).toEqual([
 			{ collection: 'programCreateRequests', key: { memberId: 1, createRequestId: 1 }, options: { unique: true } },
 			{ collection: 'reviews', key: { reservationId: 1 }, options: { unique: true } },
@@ -132,6 +132,11 @@ describe('production Mongo readiness', () => {
 				key: { memberId: 1 },
 				options: { unique: true, partialFilterExpression: { status: { $in: ['PENDING', 'APPROVED'] } } },
 			},
+			{
+				collection: 'trainerGymAccesses',
+				key: { trainerId: 1, gymId: 1 },
+				options: { unique: true, partialFilterExpression: { status: { $in: ['PENDING', 'APPROVED'] } } },
+			},
 		]);
 	});
 	it.each([
@@ -140,7 +145,7 @@ describe('production Mongo readiness', () => {
 	])('accepts transaction-capable topology and completes a zero-write probe', async (hello) => {
 		const test = fixture(hello);
 		await expect(readyProductionMongo(test.connection, 'gymflow_prod')).resolves.toBe(test.connection);
-		expect(test.createIndex).toHaveBeenCalledTimes(10);
+		expect(test.createIndex).toHaveBeenCalledTimes(11);
 		expect(test.findOne).toHaveBeenCalledWith(
 			{ _id: { $exists: false } },
 			expect.objectContaining({ session: test.session, projection: { _id: 1 } }),
@@ -181,7 +186,7 @@ describe('production Mongo readiness', () => {
 			return Promise.resolve('owned');
 		});
 		await ensureCriticalMongoIndexes(test.connection);
-		expect(test.createIndex).toHaveBeenCalledTimes(10);
+		expect(test.createIndex).toHaveBeenCalledTimes(11);
 	});
 	it('detects an index still missing after initialization instead of declaring readiness', async () => {
 		const test = fixture();

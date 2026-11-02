@@ -56,6 +56,29 @@ describe('production Mongo startup on a disposable replica set', () => {
 		apps.push(app);
 		return { app, module, connection: module.get<Connection>(getConnectionToken()) };
 	}
+	it('registers and enforces the Trainer Gym operational-pair index while preserving terminal history', async () => {
+		await compile();
+		const records = raw.db!.collection('trainerGymAccesses');
+		const pair = { trainerId: new Types.ObjectId(), gymId: new Types.ObjectId() };
+		await records.insertMany([
+			{ ...pair, status: 'REJECTED' },
+			{ ...pair, status: 'REJECTED' },
+			{ ...pair, status: 'REVOKED' },
+		]);
+		await records.insertOne({ ...pair, status: 'PENDING' });
+		for (const status of ['PENDING', 'APPROVED'])
+			await expect(records.insertOne({ ...pair, status })).rejects.toMatchObject({ code: 11000 });
+		await expect(
+			records.insertOne({ ...pair, gymId: new Types.ObjectId(), status: 'APPROVED' }),
+		).resolves.toBeDefined();
+		expect(await records.countDocuments(pair)).toBe(4);
+	});
+	it('refuses an incompatible Trainer Gym index without replacing it', async () => {
+		const records = raw.db!.collection('trainerGymAccesses');
+		await records.createIndex({ trainerId: 1, gymId: 1 }, { unique: true, name: 'owned_incompatible' });
+		await expect(compile()).rejects.toThrow('incompatible critical index: trainerGymAccesses');
+		await expect(records.indexExists('owned_incompatible')).resolves.toBe(true);
+	});
 	function legacy() {
 		return {
 			_id: new Types.ObjectId(),

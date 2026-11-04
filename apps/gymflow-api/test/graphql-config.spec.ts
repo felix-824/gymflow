@@ -24,6 +24,25 @@ function format(error: Error, production = true) {
 	);
 }
 describe('central GraphQL production policy', () => {
+	it.each([true, false])(
+		'exposes access expiry without exposing other session reasons (production=%s)',
+		(production) => {
+			const expired = new UnauthorizedException({
+				statusCode: 401,
+				message: 'Please sign in with an active account',
+				reason: 'ACCESS_TOKEN_EXPIRED',
+			});
+			expect(format(expired, production).extensions).toMatchObject({ reason: 'ACCESS_TOKEN_EXPIRED' });
+			for (const reason of ['INVALID_SESSION', 'REFRESH_REUSE', 'ACCOUNT_INACTIVE']) {
+				const error = new UnauthorizedException({
+					statusCode: 401,
+					message: 'Please sign in with an active account',
+					reason,
+				});
+				expect(format(error, production).extensions).not.toHaveProperty('reason');
+			}
+		},
+	);
 	it('explicitly disables production Playground, introspection and stacks', () => {
 		expect(graphqlOptions(true)).toMatchObject({
 			playground: false,

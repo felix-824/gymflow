@@ -7,6 +7,7 @@ import type { GraphQLAuthContext } from './types/auth-context';
 
 const legacyBusinessMessages = new Set<string>(Object.values(Message));
 const publicReasons = new Set([
+	'ACCESS_TOKEN_EXPIRED',
 	'PROGRAM_CREATE_PAYLOAD_CONFLICT',
 	'PROGRAM_CREATE_UNAVAILABLE',
 	'PROGRAM_WRITE_CONTENTION',

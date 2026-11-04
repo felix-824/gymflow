@@ -52,6 +52,23 @@ interface IssuedClaims {
 }
 
 describe('Production auth sessions against disposable MongoDB', () => {
+	it('classifies actual expired access without classifying a revoked session as recoverable', async () => {
+		const first = await auth.createSession(user);
+		const now = Date.now();
+		jest.spyOn(Date, 'now').mockReturnValue(now + 901000);
+		const expired = await gql('{getMyMember{_id}}', '', first.accessToken);
+		expect(expired.body.errors?.[0]?.extensions).toMatchObject({
+			code: 'UNAUTHENTICATED',
+			reason: 'ACCESS_TOKEN_EXPIRED',
+		});
+		const renewed = await gql('mutation{refreshSession{accessToken}}', 'gymflow_refresh=' + first.refreshToken);
+		expect(renewed.body.errors).toBeUndefined();
+		const access = renewed.body.data!.refreshSession!.accessToken;
+		await auth.revokeMemberSessions(user._id);
+		const revoked = await gql('{getMyMember{_id}}', '', access);
+		expect(revoked.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+		expect(revoked.body.errors?.[0]?.extensions).not.toHaveProperty('reason');
+	});
 	let mongo: MongoMemoryServer;
 	let app: INestApplication;
 	let db: Connection;

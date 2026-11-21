@@ -143,6 +143,7 @@ describe('Google OAuth with disposable MongoDB', () => {
 		expect(flow.url.searchParams.get('scope')).toBe('openid email');
 		expect(flow.url.searchParams.get('response_type')).toBe('code');
 		expect(flow.url.searchParams.get('access_type')).toBe('online');
+		expect(flow.url.searchParams.get('prompt')).toBe('select_account');
 		expect(flow.url.searchParams.get('code_challenge_method')).toBe('S256');
 		expect(flow.url.searchParams.get('state')).toHaveLength(43);
 		expect(flow.url.searchParams.get('nonce')).toHaveLength(43);

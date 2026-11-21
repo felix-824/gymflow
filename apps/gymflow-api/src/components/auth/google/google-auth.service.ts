@@ -138,6 +138,7 @@ export class GoogleAuthService {
 			response_type: 'code',
 			scope: ['openid', 'email'],
 			access_type: 'online',
+			prompt: 'select_account',
 			state,
 			nonce,
 			code_challenge_method: CodeChallengeMethod.S256,

@@ -1,6 +1,7 @@
 import { MongooseModuleOptions } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
 import AuthSessionSchema from '../schemas/AuthSession.model';
+import NaverOAuthTransactionSchema from '../schemas/NaverOAuthTransaction.model';
 import GoogleOAuthTransactionSchema from '../schemas/GoogleOAuthTransaction.model';
 import FollowSchema from '../schemas/Follow.model';
 import LikeSchema from '../schemas/Like.model';
@@ -55,6 +56,7 @@ export const criticalMongoIndexes = [
 	MemberSchema,
 	AuthSessionSchema,
 	GoogleOAuthTransactionSchema,
+	NaverOAuthTransactionSchema,
 	TrainerApplicationSchema,
 	TrainerGymAccessSchema,
 ].flatMap((schema) =>

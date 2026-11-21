@@ -106,6 +106,7 @@ export class Member {
 	memberPassword?: string;
 	// Private persistence fields; deliberately not GraphQL fields.
 	memberGoogleSub?: string;
+	memberNaverId?: string;
 	memberEmail?: string;
 	memberEmailVerified?: boolean;
 

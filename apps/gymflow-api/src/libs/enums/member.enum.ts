@@ -23,6 +23,7 @@ export enum MemberAuthType {
 	EMAIL = 'EMAIL',
 	TELEGRAM = 'TELEGRAM',
 	GOOGLE = 'GOOGLE',
+	NAVER = 'NAVER',
 }
 registerEnumType(MemberAuthType, {
 	name: 'MemberAuthType',

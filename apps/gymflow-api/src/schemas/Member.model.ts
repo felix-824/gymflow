@@ -37,9 +37,10 @@ const MemberSchema = new Schema(
 			type: String,
 			select: false,
 			required: function (this: { get(path: string): unknown }) {
-				return !this.get('memberGoogleSub');
+				return !this.get('memberGoogleSub') && !this.get('memberNaverId');
 			},
 		},
+		memberNaverId: { type: String, select: false, match: /^[\x21-\x7e]{1,255}$/ },
 		memberGoogleSub: { type: String, select: false, match: /^[\x21-\x7e]{1,255}$/ },
 		memberEmail: { type: String, select: false, maxlength: 320 },
 		memberEmailVerified: { type: Boolean, select: false },
@@ -126,5 +127,9 @@ const MemberSchema = new Schema(
 MemberSchema.index(
 	{ memberGoogleSub: 1 },
 	{ unique: true, partialFilterExpression: { memberGoogleSub: { $type: 'string' } } },
+);
+MemberSchema.index(
+	{ memberNaverId: 1 },
+	{ unique: true, partialFilterExpression: { memberNaverId: { $type: 'string' } } },
 );
 export default MemberSchema;

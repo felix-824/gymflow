@@ -41,7 +41,8 @@ export class MemberService {
 	public async signup(input: MemberInput): Promise<OwnerMember> {
 		if (input.memberType != null && input.memberType !== MemberType.USER)
 			throw new BadRequestException('Invalid signup role');
-		if (input.memberAuthType === MemberAuthType.GOOGLE) throw new BadRequestException('Invalid signup method');
+		if ([MemberAuthType.GOOGLE, MemberAuthType.NAVER].includes(input.memberAuthType!))
+			throw new BadRequestException('Invalid signup method');
 		const memberPassword = await this.authService.hashPassword(input.memberPassword);
 		try {
 			const result = await this.memberModel.create({

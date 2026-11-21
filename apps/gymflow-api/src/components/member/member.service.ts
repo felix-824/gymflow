@@ -4,7 +4,7 @@ import { Model, Types } from 'mongoose';
 type ObjectId = Types.ObjectId;
 import { Member, Members, OwnerMember, PublicMember, PublicMembers } from '../../libs/dto/member/member';
 import { TrainersInquiry, LoginInput, MemberInput, MembersInquiry } from '../../libs/dto/member/member.input';
-import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
+import { MemberAuthType, MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { Direction, Message } from '../../libs/enums/common.enum';
 import { AuthService } from '../auth/auth.service';
 import { MemberSelfUpdate, MemberUpdate } from '../../libs/dto/member/member.update';
@@ -41,6 +41,7 @@ export class MemberService {
 	public async signup(input: MemberInput): Promise<OwnerMember> {
 		if (input.memberType != null && input.memberType !== MemberType.USER)
 			throw new BadRequestException('Invalid signup role');
+		if (input.memberAuthType === MemberAuthType.GOOGLE) throw new BadRequestException('Invalid signup method');
 		const memberPassword = await this.authService.hashPassword(input.memberPassword);
 		try {
 			const result = await this.memberModel.create({
@@ -69,7 +70,9 @@ export class MemberService {
 
 		//TODO Compare passwords
 
-		const isMatch = await this.authService.comparePasswords(input.memberPassword, response.memberPassword!);
+		const isMatch =
+			!!response.memberPassword &&
+			(await this.authService.comparePasswords(input.memberPassword, response.memberPassword));
 		if (!isMatch) throw new InternalServerErrorException(Message.WRONG_PASSWORD);
 
 		return ownerMemberData(response);

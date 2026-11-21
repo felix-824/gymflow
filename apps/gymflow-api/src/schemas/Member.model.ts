@@ -36,8 +36,13 @@ const MemberSchema = new Schema(
 		memberPassword: {
 			type: String,
 			select: false,
-			required: true,
+			required: function (this: { get(path: string): unknown }) {
+				return !this.get('memberGoogleSub');
+			},
 		},
+		memberGoogleSub: { type: String, select: false, match: /^[\x21-\x7e]{1,255}$/ },
+		memberEmail: { type: String, select: false, maxlength: 320 },
+		memberEmailVerified: { type: Boolean, select: false },
 
 		memberFullName: {
 			type: String,
@@ -118,4 +123,8 @@ const MemberSchema = new Schema(
 	{ timestamps: true, collection: 'members' },
 );
 
+MemberSchema.index(
+	{ memberGoogleSub: 1 },
+	{ unique: true, partialFilterExpression: { memberGoogleSub: { $type: 'string' } } },
+);
 export default MemberSchema;

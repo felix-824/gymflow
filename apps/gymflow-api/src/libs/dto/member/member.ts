@@ -104,6 +104,10 @@ export class Member {
 	memberNick: string;
 
 	memberPassword?: string;
+	// Private persistence fields; deliberately not GraphQL fields.
+	memberGoogleSub?: string;
+	memberEmail?: string;
+	memberEmailVerified?: boolean;
 
 	@Field(() => String, { nullable: true })
 	memberFullName?: string;

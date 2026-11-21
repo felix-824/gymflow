@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GoogleAuthModule } from './auth/google/google-auth.module';
 import { MemberModule } from './member/member.module';
 import { ProgramModule } from './program/program.module';
 import { AuthModule } from './auth/auth.module';
@@ -20,6 +21,7 @@ import { TrainerGymAccessModule } from './trainer-gym-access/trainer-gym-access.
 		MemberModule,
 		ProgramModule,
 		AuthModule,
+		GoogleAuthModule,
 		CommentModule,
 		LikeModule,
 		ViewModule,

@@ -17,6 +17,9 @@ export function authConfiguration(config: Pick<ConfigService, 'get'>) {
 	}
 	if (accessSecret === refreshSecret) throw new Error('Access and refresh secrets must be different');
 	const production = config.get<string>('NODE_ENV') === 'production';
+
+	const allowLocalProductionHttp = config.get<string>('ALLOW_LOCAL_PRODUCTION_HTTP') === 'true';
+
 	const configuredOrigins = config.get<string>('AUTH_ALLOWED_ORIGINS');
 	if (production && !configuredOrigins) throw new Error('AUTH_ALLOWED_ORIGINS is required in production');
 	const allowedOrigins = (configuredOrigins ?? 'http://localhost:3000').split(',').map((origin) => origin.trim());
@@ -30,7 +33,13 @@ export function authConfiguration(config: Pick<ConfigService, 'get'>) {
 		if (
 			parsed.origin !== origin ||
 			!['http:', 'https:'].includes(parsed.protocol) ||
-			(production && parsed.protocol !== 'https:')
+			(production &&
+				parsed.protocol !== 'https:' &&
+				!(
+					allowLocalProductionHttp &&
+					parsed.protocol === 'http:' &&
+					['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+				))
 		)
 			throw new Error('AUTH_ALLOWED_ORIGINS must contain explicit HTTPS origins in production');
 	}

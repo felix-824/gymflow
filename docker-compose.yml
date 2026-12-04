@@ -1,0 +1,87 @@
+name: gymflow
+
+services:
+  gymflow-api:
+    image: gymflow-backend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    pull_policy: build
+    command: ["npm", "run", "start:prod"]
+    init: true
+    # Compose reads local .env for interpolation; no env file enters the image.
+    environment:
+      NODE_ENV: production
+      PORT_API: "3007"
+      UPLOAD_ROOT: /home/node/uploads
+      # Forward stop signals through npm to its Node child processes.
+      TINI_KILL_PROCESS_GROUP: "1"
+      MONGO_PROD: "${MONGO_PROD:?Set MONGO_PROD to the approved transaction-capable database}"
+      SECRET_TOKEN: "${SECRET_TOKEN:?Set SECRET_TOKEN}"
+      SECRET_REFRESH_TOKEN: "${SECRET_REFRESH_TOKEN:?Set SECRET_REFRESH_TOKEN}"
+      AUTH_ALLOWED_ORIGINS: "http://localhost:4000"
+      ALLOW_LOCAL_PRODUCTION_HTTP: "true"
+      AUTH_FRONTEND_ORIGIN: "${AUTH_FRONTEND_ORIGIN:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      GOOGLE_CALLBACK_URL: "${GOOGLE_CALLBACK_URL:-}"
+      NAVER_CLIENT_ID: "${NAVER_CLIENT_ID:-}"
+      NAVER_CLIENT_SECRET: "${NAVER_CLIENT_SECRET:-}"
+      NAVER_CALLBACK_URL: "${NAVER_CALLBACK_URL:-}"
+    ports:
+      - "4001:3007"
+    volumes:
+      # A fresh volume inherits the image's node-owned home directory.
+      # Upload temp files and published files remain on this same filesystem.
+      - gymflow-uploads:/home/node
+    networks:
+      - gymflow-network
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const http = require('node:http');
+          const request = http.get('http://127.0.0.1:3007/ready', { timeout: 4000 }, (response) => {
+            response.resume();
+            process.exitCode = response.statusCode === 200 ? 0 : 1;
+          });
+          request.on('timeout', () => request.destroy());
+          request.on('error', () => { process.exitCode = 1; });
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+    restart: unless-stopped
+    stop_grace_period: 90s
+
+  gymflow-batch:
+    image: gymflow-backend:local
+    pull_policy: never
+    command: ["npm", "run", "start:prod:batch"]
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT_BATCH: "3008"
+      TINI_KILL_PROCESS_GROUP: "1"
+      MONGO_PROD: "${MONGO_PROD:?Set MONGO_PROD to the approved transaction-capable database}"
+      BATCH_DRAIN_TIMEOUT_MS: "30000"
+      BATCH_SHUTDOWN_TIMEOUT_MS: "60000"
+    depends_on:
+      gymflow-api:
+        condition: service_healthy
+    # No distributed scheduler locking: never scale or overlap batch instances.
+    scale: 1
+    networks:
+      - gymflow-network
+    restart: unless-stopped
+    stop_grace_period: 90s
+
+volumes:
+  gymflow-uploads:
+
+networks:
+  gymflow-network:
+    driver: bridge
